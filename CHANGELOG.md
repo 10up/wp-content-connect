@@ -8,6 +8,7 @@ All notable changes to this project will be documented in this file, per [the Ke
 
 - Read-only Abilities API abilities `content-connect/get-relationships`, `content-connect/get-post-relationships`, and `content-connect/get-related-items`, exposed over REST and MCP, registered on WordPress 6.9+ only (props [@s3rgiosan](https://github.com/s3rgiosan)).
 - Ability descriptions that point agents to a Query Loop (`core/query`) block filtered by the relationship for displaying related posts (props [@fabiankaegy](https://github.com/fabiankaegy) via [#147](https://github.com/10up/wp-content-connect/pull/147)).
+- Read-only ability `content-connect/get-related-query-block` that returns Query Loop markup listing a post's related posts, so agents display related content with a live query instead of a hand-picked list (props [@fabiankaegy](https://github.com/fabiankaegy)).
 
 ## [2.0.0] - TBD
 
