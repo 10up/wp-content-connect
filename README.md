@@ -2,12 +2,12 @@
 
 > WordPress library that enables direct relationships for posts to posts and posts to users.
 
-[![Support Level](https://img.shields.io/badge/support-stable-blue.svg)](#support-level) ![WordPress tested up to version](https://img.shields.io/badge/WordPress-v7.0%20tested-success.svg) [![CodeQL](https://github.com/10up/wp-content-connect/actions/workflows/github-code-scanning/codeql/badge.svg)](https://github.com/10up/wp-content-connect/actions/workflows/github-code-scanning/codeql) [![GPL-3.0-or-later License](https://img.shields.io/github/license/10up/wp-content-connect.svg)](https://github.com/10up/wp-content-connect/blob/master/LICENSE.md)
+[![Support Level](https://img.shields.io/badge/support-stable-blue.svg)](#support-level) ![WordPress tested up to version](https://img.shields.io/badge/WordPress-v7.1%20tested-success.svg) [![CodeQL](https://github.com/10up/wp-content-connect/actions/workflows/github-code-scanning/codeql/badge.svg)](https://github.com/10up/wp-content-connect/actions/workflows/github-code-scanning/codeql) [![GPL-3.0-or-later License](https://img.shields.io/github/license/10up/wp-content-connect.svg)](https://github.com/10up/wp-content-connect/blob/master/LICENSE.md)
 
 ## Requirements
 
 - WordPress 6.8 or later
-- PHP 7.4 or later
+- PHP 8.2 or later (tested through PHP 8.5)
 
 ## Overview
 
@@ -497,7 +497,25 @@ Content Connect registers a set of `content-connect/v2` REST endpoints used by t
 - `PUT /content-connect/v2/post/<id>/related` — Add a single related item (`related_id`).
 - `DELETE /content-connect/v2/post/<id>/related` — Remove a single related item (`related_id`).
 
-Post REST responses for post types that support REST also gain `content-connect:relationships` and `content-connect:related` HAL links.
+Post REST responses for post types that support REST also gain `content-connect:relationships` and `content-connect:related` HAL links. The links are added only for users who can edit the post. Use the `tenup_content_connect_add_rest_links` filter to change that:
+
+```php
+// Never expose the links, not even to editors.
+add_filter( 'tenup_content_connect_add_rest_links', '__return_false' );
+```
+
+The Query Loop integration adds `relationshipQuery` and `orderByRelationship` params to the core `wp/v2` post endpoints. They apply only for users who can edit posts of the queried type; for anyone else they are ignored. The Query Loop block's front-end rendering does not use REST and is not affected. Use the `tenup_content_connect_rest_relationship_query_allowed` filter to allow other users, for example on a headless front end:
+
+```php
+add_filter(
+	'tenup_content_connect_rest_relationship_query_allowed',
+	function ( $allowed, $request, $args ) {
+		return $allowed || 'product' === $args['post_type'];
+	},
+	10,
+	3
+);
+```
 
 > The legacy `POST /content-connect/v1/search` endpoint is **deprecated** as of 2.0.0. Use the v2 endpoints above.
 

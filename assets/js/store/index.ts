@@ -32,6 +32,15 @@ export function getRelationshipsKey(postId: number, options?: api.GetRelationshi
 }
 
 /**
+ * Empty selector results.
+ *
+ * The selectors return these shared values when there is no data, so that
+ * `useSelect` gets the same reference on each call.
+ */
+const EMPTY_RELATIONSHIPS: Record<string, { rel_key: string; rel_type: string }> = {};
+const EMPTY_RELATED_ENTITIES: ContentConnectRelatedEntities = [];
+
+/**
  * Store defaults
  */
 const DEFAULT_STATE: ContentConnectState = {
@@ -207,18 +216,18 @@ export const store = createReduxStore(STORE_NAME, {
 	selectors: {
 		getRelationships(state: ContentConnectState, postId: number | null, options?: api.GetRelationshipsOptions): Record<string, { rel_key: string; rel_type: string }> {
 			if (postId === null) {
-				return {};
+				return EMPTY_RELATIONSHIPS;
 			}
 			const key = getRelationshipsKey(postId, options);
-			return state.relationships[key] || {};
+			return state.relationships[key] || EMPTY_RELATIONSHIPS;
 		},
 		getRelatedEntities: createSelector(
 			(state: ContentConnectState, postId: number | null, options: api.GetRelatedEntitiesOptions): ContentConnectRelatedEntities => {
 				if (postId === null || !options?.rel_key) {
-					return [];
+					return EMPTY_RELATED_ENTITIES;
 				}
 				const key = getRelatedEntitiesKey(postId, options.rel_key);
-				return state.relatedEntities[key] || [];
+				return state.relatedEntities[key] || EMPTY_RELATED_ENTITIES;
 			},
 			(state, postId, options) => {
 				if (postId === null || !options?.rel_key) {
@@ -240,7 +249,8 @@ export const store = createReduxStore(STORE_NAME, {
 		},
 		getRelatedEntities: (postId: number, options: api.GetRelatedEntitiesOptions) => async function thunk({dispatch}) {
 			const key = getRelatedEntitiesKey(postId, options.rel_key);
-			const relatedEntities = await api.getAllRelatedEntities(postId, options);
+			// Saving replaces every related item with this list, so it includes every status.
+			const relatedEntities = await api.getAllRelatedEntities(postId, { ...options, post_status: 'any' });
 			dispatch.setRelatedEntities(key, relatedEntities);
 		},
 	},
@@ -254,17 +264,17 @@ register(store);
  * @returns Promise that resolves when all changes are persisted.
  */
 export async function persistContentConnectChanges() {
-	const dirtyEntityIds = select(STORE_NAME).getDirtyEntityIds();
+	const dirtyEntityIds = select(store).getDirtyEntityIds();
 
 	// Process each dirty post
 	await Promise.all(
 		dirtyEntityIds.map(async (postId) => {
-			const relationships = select(STORE_NAME).getRelationships(postId);
+			const relationships = select(store).getRelationships(postId);
 
 			// Update each relationship for the post
 			await Promise.all(
 				(Object.values(relationships) as Array<{ rel_key: string; rel_type: string }>).map(async (relationship) => {
-					const relatedEntities = select(STORE_NAME).getRelatedEntities(postId, {
+					const relatedEntities = select(store).getRelatedEntities(postId, {
 						rel_key: relationship.rel_key,
 						rel_type: relationship.rel_type,
 					});
@@ -285,7 +295,7 @@ export async function persistContentConnectChanges() {
 	);
 
 	// Clear dirty entities after successful save
-	dispatch(STORE_NAME).clearDirtyEntities();
+	dispatch(store).clearDirtyEntities();
 }
 
 // Add the pre-save hook to persist changes
