@@ -74,6 +74,8 @@
             "/phpstan.neon.dist",
             "/.wp-env.json",
             "/.nvmrc",
+            "/.editorconfig",
+            "/.eslintrc",
             "/build.js",
             "/CONTRIBUTING.md",
             "/CODE_OF_CONDUCT.md",
