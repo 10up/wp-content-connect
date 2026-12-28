@@ -12,8 +12,9 @@ All notable changes to this project will be documented in this file, per [the Ke
 ### Changed
 
 - Assets are built with Vite through `@10up/wp-vite-plugins` instead of 10up-toolkit's webpack build. Bundle paths and handles are unchanged.
+- Bump WordPress "tested up to" version to 7.2 (props [@zamanq](https://github.com/zamanq) via [#167](https://github.com/10up/wp-content-connect/pull/167)).
 
-## [2.0.0] - TBD
+## [2.0.0] - 2026-11-25
 
 ### Breaking Changes
 
