@@ -82,6 +82,11 @@ class Relationships extends AbstractRoute {
 				break;
 		}
 
+		// An unknown key resolves to false.
+		if ( ! $relationships ) {
+			$relationships = array();
+		}
+
 		$prepared_relationships = array();
 
 		foreach ( $relationships as $rel_key => $relationship ) {

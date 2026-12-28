@@ -2,6 +2,9 @@
 
 namespace TenUp\ContentConnect\API\V2\Post\Route;
 
+use TenUp\ContentConnect\Relationships\PostToPost;
+use TenUp\ContentConnect\Relationships\PostToUser;
+
 use function TenUp\ContentConnect\Helpers\get_registry;
 
 /**
@@ -471,6 +474,8 @@ class RelatedEntities extends AbstractPostRoute {
 	/**
 	 * Resolves the relationship object referenced by the request.
 	 *
+	 * The post type of the source post must be part of the relationship.
+	 *
 	 * @since 2.0.0
 	 *
 	 * @param  \WP_REST_Request $request Full details about the request.
@@ -493,6 +498,22 @@ class RelatedEntities extends AbstractPostRoute {
 				'rest_relationship_not_found',
 				__( 'The requested relationship was not found.', 'wp-content-connect' ),
 				array( 'status' => 404 )
+			);
+		}
+
+		$post_types = array();
+
+		if ( $relationship instanceof PostToUser ) {
+			$post_types = array( $relationship->post_type );
+		} elseif ( $relationship instanceof PostToPost ) {
+			$post_types = array_merge( array( $relationship->from ), (array) $relationship->to );
+		}
+
+		if ( ! in_array( get_post_type( (int) $request['id'] ), $post_types, true ) ) {
+			return new \WP_Error(
+				'rest_invalid_post_type',
+				__( 'The post type is not part of this relationship.', 'wp-content-connect' ),
+				array( 'status' => 400 )
 			);
 		}
 
@@ -615,7 +636,7 @@ class RelatedEntities extends AbstractPostRoute {
 		$query_args                   = $this->get_related_posts_query_args( $post, $request, $relationship );
 		$query_args['paged']          = $page;
 		$query_args['posts_per_page'] = (int) $request->get_param( 'per_page' );
-		$query_args['orderby']        = $orderby;
+		$query_args['orderby']        = 'id' === $orderby ? 'ID' : $orderby;
 
 		if ( 'relationship' !== $orderby ) {
 			$query_args['order'] = $order;
