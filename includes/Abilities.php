@@ -101,7 +101,7 @@ class Abilities {
 			'content-connect/get-post-relationships',
 			array(
 				'label'               => __( 'Get Post Relationships', 'wp-content-connect' ),
-				'description'         => __( 'Lists the relationships that apply to a post, optionally including the related posts and users for each one. Read-only; see the category description for displaying related posts.', 'wp-content-connect' ),
+				'description'         => __( 'Lists the relationships that apply to a post, optionally including the related posts and users for each one. The "embed" context includes published posts only, up to 100 items per relationship by default; use content-connect/get-related-items for totals and pagination. Read-only; see the category description for displaying related posts.', 'wp-content-connect' ),
 				'category'            => self::CATEGORY,
 				'input_schema'        => self::get_input_schema( self::get_post_input_args( ( new PostRelationshipsRoute() )->get_collection_params() ) ),
 				'output_schema'       => array(
@@ -209,7 +209,20 @@ class Abilities {
 
 		unset( $params['post_id'] );
 
-		$response = self::dispatch( sprintf( '/content-connect/v2/post/%d/relationships', $post_id ), $params );
+		// Limits embedded posts to published ones, as get-related-items does.
+		$limit_to_published = static function ( $query_args ) {
+			$query_args['post_status'] = 'publish';
+
+			return $query_args;
+		};
+
+		add_filter( 'tenup_content_connect_post_ui_query_args', $limit_to_published, PHP_INT_MAX );
+
+		try {
+			$response = self::dispatch( sprintf( '/content-connect/v2/post/%d/relationships', $post_id ), $params );
+		} finally {
+			remove_filter( 'tenup_content_connect_post_ui_query_args', $limit_to_published, PHP_INT_MAX );
+		}
 
 		if ( is_wp_error( $response ) ) {
 			return $response;
@@ -267,6 +280,7 @@ class Abilities {
 	 */
 	private static function get_read_only_meta() {
 		return array(
+			'public'       => true,
 			'show_in_rest' => true,
 			'mcp'          => array(
 				'public' => true,
@@ -389,7 +403,7 @@ class Abilities {
 	private static function get_relationship_side_schema() {
 		return array(
 			'labels'    => array( 'type' => 'object' ),
-			'max_items' => array( 'type' => 'integer' ),
+			'max_items' => array( 'type' => array( 'integer', 'null' ) ),
 			'sortable'  => array( 'type' => 'boolean' ),
 			'enable_ui' => array( 'type' => 'boolean' ),
 		);
