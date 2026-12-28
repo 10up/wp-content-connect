@@ -6,7 +6,7 @@ import React from 'react';
 /**
  * WordPress dependencies
  */
-import { Tooltip } from '@wordpress/components';
+import { Notice } from '@wordpress/components';
 import { store as coreStore } from '@wordpress/core-data';
 import { useDispatch } from '@wordpress/data';
 import { DataViews, filterSortAndPaginate } from '@wordpress/dataviews/wp';
@@ -26,6 +26,7 @@ import { CopyAsPhpModal, DeleteModal } from './ActionModals';
 type RelationshipsListProps = {
 	rows: Row[];
 	isLoading: boolean;
+	hasError: boolean;
 	postTypes: PostTypeElement[];
 	onEdit(row: Row): void;
 	onDuplicate(row: Row): void;
@@ -50,6 +51,7 @@ const isCustom = (row: Row) => row.source === 'custom';
 export function RelationshipsList({
 	rows,
 	isLoading,
+	hasError,
 	postTypes,
 	onEdit,
 	onDuplicate,
@@ -146,9 +148,12 @@ export function RelationshipsList({
 					switch (item.status) {
 						case 'error':
 							return (
-								<Tooltip text={item.error ?? ''}>
-									<span>{__('Inactive', 'wp-content-connect')}</span>
-								</Tooltip>
+								<>
+									{__('Inactive', 'wp-content-connect')}{' '}
+									<span className="content-connect-admin__status-reason">
+										{item.error}
+									</span>
+								</>
 							);
 						case 'disabled':
 							return <>{__('Disabled', 'wp-content-connect')}</>;
@@ -238,16 +243,28 @@ export function RelationshipsList({
 		},
 	];
 
-	const { data, paginationInfo } = useMemo(
-		() => filterSortAndPaginate(rows, view, fields),
-		[rows, view, fields],
-	);
+	const { data, paginationInfo, currentView } = useMemo(() => {
+		const result = filterSortAndPaginate(rows, view, fields);
+		const lastPage = Math.max(1, result.paginationInfo.totalPages);
 
-	return (
+		// Deleting the last rows of the last page leaves the view past the end.
+		if ((view.page ?? 1) > lastPage) {
+			const lastPageView = { ...view, page: lastPage };
+
+			return {
+				...filterSortAndPaginate(rows, lastPageView, fields),
+				currentView: lastPageView,
+			};
+		}
+
+		return { ...result, currentView: view };
+	}, [rows, view, fields]);
+
+	const list = (
 		<DataViews<Row>
 			data={data}
 			fields={fields}
-			view={view}
+			view={currentView}
 			onChangeView={setView}
 			actions={actions}
 			paginationInfo={paginationInfo}
@@ -257,7 +274,27 @@ export function RelationshipsList({
 			onClickItem={onEdit}
 			isLoading={isLoading}
 			searchLabel={__('Search relationships', 'wp-content-connect')}
-			empty={<p>{__('No relationships yet.', 'wp-content-connect')}</p>}
+			empty={
+				<p>
+					{hasError
+						? __('No relationships could be loaded.', 'wp-content-connect')
+						: __('No relationships yet.', 'wp-content-connect')}
+				</p>
+			}
 		/>
+	);
+
+	return (
+		<>
+			{hasError && (
+				<Notice status="error" isDismissible={false}>
+					{__(
+						'Some relationships could not be loaded. Reload the page to try again.',
+						'wp-content-connect',
+					)}
+				</Notice>
+			)}
+			{list}
+		</>
 	);
 }

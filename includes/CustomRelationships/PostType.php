@@ -53,17 +53,17 @@ class PostType {
 	}
 
 	/**
-	 * Registers the post type, its meta and REST fields when the admin UI is enabled.
+	 * Registers the post type, its meta and REST fields.
+	 *
+	 * The post type is always registered, because its capabilities keep stored
+	 * relationships restricted to administrators. Only its REST endpoints depend
+	 * on the admin UI being enabled.
 	 *
 	 * @since 2.1.0
 	 *
 	 * @return void
 	 */
 	public function register() {
-
-		if ( ! Gate::is_admin_ui_enabled() ) {
-			return;
-		}
 
 		register_post_type(
 			self::POST_TYPE,
@@ -74,7 +74,7 @@ class PostType {
 				),
 				'public'                => false,
 				'show_ui'               => false,
-				'show_in_rest'          => true,
+				'show_in_rest'          => Gate::is_admin_ui_enabled(),
 				'rest_namespace'        => 'content-connect/v2',
 				'rest_base'             => 'custom-relationships',
 				'rest_controller_class' => RestController::class,
@@ -166,6 +166,9 @@ class PostType {
 	/**
 	 * Validates a custom relationship before the REST API inserts or updates it.
 	 *
+	 * The REST API saves the post before it validates the meta, so the meta is
+	 * checked here to keep a rejected request from leaving a post behind.
+	 *
 	 * @since 2.1.0
 	 *
 	 * @param  \stdClass        $prepared_post The prepared post object.
@@ -182,6 +185,11 @@ class PostType {
 			foreach ( self::IMMUTABLE_META as $meta_key ) {
 
 				if ( ! array_key_exists( $meta_key, $meta ) ) {
+					continue;
+				}
+
+				// Related post types have no meaning for a post-to-user relationship.
+				if ( 'rel_to' === $meta_key && 'post-to-user' === $stored['rel_type'] ) {
 					continue;
 				}
 
@@ -203,7 +211,20 @@ class PostType {
 				}
 			}
 
-			return $prepared_post;
+			// Another relationship can take the key while this one is disabled or in the trash.
+			$new_status = isset( $prepared_post->post_status ) ? $prepared_post->post_status : '';
+
+			if (
+				in_array( $new_status, array( 'publish', 'future' ), true )
+				&& 'publish' !== get_post_status( $post_id )
+				&& $this->key_exists( $stored, $post_id )
+			) {
+				return $this->key_exists_error();
+			}
+
+			$error = $this->validate_meta_schema( $meta );
+
+			return is_wp_error( $error ) ? $error : $prepared_post;
 		}
 
 		$relationship = array(
@@ -219,7 +240,47 @@ class PostType {
 			return $error;
 		}
 
-		return $prepared_post;
+		$error = $this->validate_meta_schema( $meta );
+
+		return is_wp_error( $error ) ? $error : $prepared_post;
+	}
+
+	/**
+	 * Validates meta values against the schema of the REST endpoint.
+	 *
+	 * @since 2.1.0
+	 *
+	 * @param  array $meta Meta values from the request. A null value resets the field.
+	 * @return true|\WP_Error
+	 */
+	protected function validate_meta_schema( $meta ) {
+
+		$post_type  = get_post_type_object( self::POST_TYPE );
+		$controller = $post_type ? $post_type->get_rest_controller() : null;
+
+		if ( ! $controller ) {
+			return true;
+		}
+
+		$schema = $controller->get_item_schema();
+		$fields = isset( $schema['properties']['meta']['properties'] ) ? $schema['properties']['meta']['properties'] : array();
+
+		foreach ( $fields as $name => $field_schema ) {
+
+			if ( ! isset( $meta[ $name ] ) ) {
+				continue;
+			}
+
+			$valid = rest_validate_value_from_schema( $meta[ $name ], $field_schema, 'meta.' . $name );
+
+			if ( is_wp_error( $valid ) ) {
+				$valid->add_data( array( 'status' => 400 ) );
+
+				return $valid;
+			}
+		}
+
+		return true;
 	}
 
 	/**
@@ -275,8 +336,9 @@ class PostType {
 				'auth_callback' => $auth_callback,
 				'show_in_rest'  => array(
 					'schema' => array(
-						'type'  => 'array',
-						'items' => array(
+						'type'        => 'array',
+						'uniqueItems' => true,
+						'items'       => array(
 							'type' => 'string',
 						),
 					),
@@ -426,18 +488,29 @@ class PostType {
 		}
 
 		if ( $this->key_exists( $relationship, $post_id ) ) {
-			return $this->error( 'rest_relationship_exists', __( 'A relationship between these types with this name already exists.', 'wp-content-connect' ) );
+			return $this->key_exists_error();
 		}
 
 		return true;
 	}
 
 	/**
+	 * Builds the error for a relationship whose key is already used.
+	 *
+	 * @since 2.1.0
+	 *
+	 * @return \WP_Error
+	 */
+	protected function key_exists_error() {
+		return $this->error( 'rest_relationship_exists', __( 'A relationship between these types with this name already exists.', 'wp-content-connect' ) );
+	}
+
+	/**
 	 * Checks whether another relationship already uses the custom relationship's key.
 	 *
 	 * Relationships registered from code and other custom relationships, including
-	 * disabled ones, are both checked. A post-to-post relationship with a single
-	 * related post type also collides with its reverse.
+	 * disabled ones but not those in the trash, are both checked. A post-to-post
+	 * relationship with a single related post type also collides with its reverse.
 	 *
 	 * @since 2.1.0
 	 *
@@ -465,7 +538,7 @@ class PostType {
 		$post_ids = get_posts(
 			array(
 				'post_type'      => self::POST_TYPE,
-				'post_status'    => array( 'publish', 'draft' ),
+				'post_status'    => array( 'publish', 'future', 'draft', 'pending', 'private' ),
 				'posts_per_page' => -1,
 				'fields'         => 'ids',
 				'post__not_in'   => array( $post_id ),

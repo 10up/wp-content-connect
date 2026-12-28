@@ -13,6 +13,11 @@ import {
 	useMergeRefs,
 } from '@wordpress/compose';
 
+/**
+ * Internal dependencies
+ */
+import { discardChangesAnd } from '../utils/unsaved-changes';
+
 type SlideOutProps = {
 	label: string;
 	onClose(): void;
@@ -35,13 +40,17 @@ export function SlideOut({ label, onClose, children }: SlideOutProps) {
 	const onKeyDown = (event: React.KeyboardEvent) => {
 		if (event.key === 'Escape') {
 			event.stopPropagation();
-			onClose();
+			discardChangesAnd(onClose);
 		}
 	};
 
 	return (
 		<>
-			<div className="content-connect-slideout__scrim" onClick={onClose} aria-hidden="true" />
+			<div
+				className="content-connect-slideout__scrim"
+				onClick={() => discardChangesAnd(onClose)}
+				aria-hidden="true"
+			/>
 			<div
 				ref={ref}
 				className="content-connect-slideout"

@@ -69,4 +69,21 @@ describe('resolveEditorState', () => {
 		});
 		expect(state).not.toHaveProperty('postId');
 	});
+
+	it('keeps an open relationship while the rows load again', () => {
+		const state = resolveEditorState({ type: 'edit', postId: 7 }, [customRow], true);
+
+		expect(state).toMatchObject({ status: 'ready', key: 'edit-7' });
+	});
+
+	it('drops panel titles that repeat the name when duplicating', () => {
+		const row: Row = {
+			...codeRow,
+			fromArgs: { ...codeRow.fromArgs, labels: { name: 'car-tires' } },
+			toArgs: { ...codeRow.toArgs, labels: { name: 'Cars' } },
+		};
+		const state = resolveEditorState({ type: 'duplicate', rowId: row.id }, [row], false);
+
+		expect(state).toMatchObject({ initialValues: { from_label: '', to_label: 'Cars' } });
+	});
 });

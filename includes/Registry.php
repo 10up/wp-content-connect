@@ -12,6 +12,15 @@ use TenUp\ContentConnect\Relationships\Relationship;
 class Registry {
 
 	/**
+	 * Relationships a later definition can replace, with the callback for each.
+	 *
+	 * @since 2.1.0
+	 *
+	 * @var array[]
+	 */
+	protected $overridable = array();
+
+	/**
 	 * Array of all post-to-post relationships.
 	 *
 	 * @var array
@@ -126,6 +135,54 @@ class Registry {
 	}
 
 	/**
+	 * Lets a later definition of the same relationship replace this one.
+	 *
+	 * @since 2.1.0
+	 *
+	 * @param  Relationship $relationship A registered relationship.
+	 * @param  callable     $on_override  Called when the relationship is replaced.
+	 * @return void
+	 */
+	public function allow_override( $relationship, $on_override ) {
+		$this->overridable[] = array(
+			'relationship' => $relationship,
+			'on_override'  => $on_override,
+		);
+	}
+
+	/**
+	 * Removes a relationship that allows a later definition to replace it.
+	 *
+	 * @since 2.1.0
+	 *
+	 * @param  Relationship $relationship A registered relationship.
+	 * @return bool Whether the relationship was removed.
+	 */
+	protected function override( $relationship ) {
+
+		foreach ( $this->overridable as $index => $entry ) {
+
+			if ( $entry['relationship'] !== $relationship ) {
+				continue;
+			}
+
+			$is_other = function ( $registered ) use ( $relationship ) {
+				return $registered !== $relationship;
+			};
+
+			$this->post_post_relationships = array_filter( $this->post_post_relationships, $is_other );
+			$this->post_user_relationships = array_filter( $this->post_user_relationships, $is_other );
+
+			unset( $this->overridable[ $index ] );
+			call_user_func( $entry['on_override'] );
+
+			return true;
+		}
+
+		return false;
+	}
+
+	/**
 	 * Defines a new many to many relationship between two post types.
 	 *
 	 * @param string       $from First post type in the relationship.
@@ -139,7 +196,9 @@ class Registry {
 	 */
 	public function define_post_to_post( $from, $to, $name, $args = array() ) {
 
-		if ( $this->post_to_post_relationship_exists( $from, $to, $name ) ) {
+		$existing = $this->get_post_to_post_relationship( $from, $to, $name );
+
+		if ( $existing && ! $this->override( $existing ) ) {
 			$to = implode( ', ', (array) $to );
 			throw new \Exception( esc_html( "A relationship already exists between {$from} and {$to} with name {$name}" ) );
 		}
@@ -221,7 +280,9 @@ class Registry {
 	 */
 	public function define_post_to_user( $post_type, $name, $args = array() ) {
 
-		if ( $this->post_to_user_relationship_exists( $post_type, $name ) ) {
+		$existing = $this->get_post_to_user_relationship( $post_type, $name );
+
+		if ( $existing && ! $this->override( $existing ) ) {
 			throw new \Exception( esc_html( "A relationship already exists between users and post type {$post_type} named {$name}" ) );
 		}
 

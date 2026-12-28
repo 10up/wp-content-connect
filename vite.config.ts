@@ -33,10 +33,14 @@ export default defineConfig(({ mode }) => {
 							'js/admin-relationships': './assets/js/admin/index.tsx',
 							'css/admin-styles': './assets/css/admin-styles.css',
 							'css/admin-relationships': './assets/css/admin-relationships.css',
+							'css/admin-relationships-rtl':
+								'./assets/css/admin-relationships-rtl.css',
 						},
 				output: {
 					entryFileNames: '[name].js',
 					assetFileNames: '[name][extname]',
+					// Keeps the license notices of bundled packages.
+					comments: { legal: true },
 				},
 			},
 		},

@@ -25,11 +25,14 @@ export function PostTypesControl({
 	field,
 	onChange,
 	hideLabelFromVision,
+	validity,
 }: DataFormControlProps<FormValues>) {
 	// DataViews bundles its own components, whose generated IDs repeat ours.
 	const idPrefix = useInstanceId(PostTypesControl, 'content-connect-post-types');
 	const elements = (field.elements ?? []) as { value: string; label: string }[];
 	const selected = data.rel_to;
+	const messageId = `${idPrefix}-message`;
+	const message = validity?.custom?.message;
 
 	const onToggle = (slug: string, isChecked: boolean) => {
 		const next = elements
@@ -40,7 +43,10 @@ export function PostTypesControl({
 	};
 
 	return (
-		<fieldset className="content-connect-admin__checkbox-group">
+		<fieldset
+			className="content-connect-admin__checkbox-group"
+			aria-describedby={message ? messageId : undefined}
+		>
 			{!hideLabelFromVision && (
 				<BaseControl.VisualLabel as="legend">{field.label}</BaseControl.VisualLabel>
 			)}
@@ -56,6 +62,14 @@ export function PostTypesControl({
 					/>
 				))}
 			</Flex>
+			{message && (
+				<p
+					id={messageId}
+					className="content-connect-admin__field-message components-base-control__help"
+				>
+					{message}
+				</p>
+			)}
 		</fieldset>
 	);
 }

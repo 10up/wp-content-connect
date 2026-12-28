@@ -65,6 +65,7 @@ class Loader {
 	 *
 	 * A custom relationship that fails, such as one whose post type is no longer
 	 * registered or whose key is now taken by code, is skipped and its error recorded.
+	 * One whose key is taken by code later in the request gives way to it.
 	 *
 	 * @since 2.1.0
 	 *
@@ -75,23 +76,69 @@ class Loader {
 
 		foreach ( $this->get_all() as $relationship ) {
 
+			$key  = self::get_key( $relationship );
 			$args = array(
 				'from' => $relationship['from_args'],
 				'to'   => $relationship['to_args'],
 			);
 
+			if ( $this->is_key_taken( $registry, $relationship ) ) {
+				$this->errors[ $relationship['id'] ] = $this->get_key_taken_message();
+				continue;
+			}
+
 			try {
 				if ( 'post-to-user' === $relationship['rel_type'] ) {
-					$registry->define_post_to_user( $relationship['from'], $relationship['rel_name'], $args );
+					$registered = $registry->define_post_to_user( $relationship['from'], $relationship['rel_name'], $args );
 				} else {
-					$registry->define_post_to_post( $relationship['from'], $relationship['to'], $relationship['rel_name'], $args );
+					$registered = $registry->define_post_to_post( $relationship['from'], $relationship['to'], $relationship['rel_name'], $args );
 				}
 
-				$this->keys[ self::get_key( $relationship ) ] = $relationship['id'];
+				$this->keys[ $key ] = $relationship['id'];
+
+				$registry->allow_override(
+					$registered,
+					function () use ( $key, $relationship ) {
+						unset( $this->keys[ $key ] );
+						$this->errors[ $relationship['id'] ] = $this->get_key_taken_message();
+					}
+				);
 			} catch ( \Exception $e ) {
 				$this->errors[ $relationship['id'] ] = $e->getMessage();
 			}
 		}
+	}
+
+	/**
+	 * Checks whether the registry already has the relationship, in either direction.
+	 *
+	 * @since 2.1.0
+	 *
+	 * @param  Registry $registry     The relationship registry.
+	 * @param  array    $relationship Normalized custom relationship.
+	 * @return bool
+	 */
+	protected function is_key_taken( $registry, $relationship ) {
+
+		if ( 'post-to-user' === $relationship['rel_type'] ) {
+			return $registry->post_to_user_relationship_exists( $relationship['from'], $relationship['rel_name'] );
+		}
+
+		// The registry checks the reverse direction only when "to" is a post type, not a list.
+		$to = 1 === count( $relationship['to'] ) ? $relationship['to'][0] : $relationship['to'];
+
+		return $registry->post_to_post_relationship_exists( $relationship['from'], $to, $relationship['rel_name'] );
+	}
+
+	/**
+	 * Returns the registration error for a key that another relationship uses.
+	 *
+	 * @since 2.1.0
+	 *
+	 * @return string
+	 */
+	protected function get_key_taken_message() {
+		return __( 'A relationship between these types with this name already exists.', 'wp-content-connect' );
 	}
 
 	/**
@@ -224,7 +271,7 @@ class Loader {
 			'title'     => get_the_title( $post_id ),
 			'rel_type'  => $rel_type,
 			'from'      => (string) get_post_meta( $post_id, 'rel_from', true ),
-			'to'        => 'post-to-post' === $rel_type ? array_values( array_filter( (array) $to ) ) : array(),
+			'to'        => 'post-to-post' === $rel_type ? array_values( array_unique( array_filter( (array) $to ) ) ) : array(),
 			'rel_name'  => (string) get_post_meta( $post_id, 'rel_name', true ),
 			'from_args' => self::normalize_side_args( get_post_meta( $post_id, 'from_args', true ), true ),
 			'to_args'   => self::normalize_side_args( get_post_meta( $post_id, 'to_args', true ), false ),

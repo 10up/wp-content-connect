@@ -114,6 +114,8 @@ class AdminScreenTest extends ContentConnectTestCase {
 
 		$this->assertTrue( wp_script_is( 'wp-content-connect-admin-relationships', 'enqueued' ) );
 		$this->assertTrue( wp_style_is( 'wp-content-connect-admin-relationships', 'enqueued' ) );
+		$this->assertSame( 'replace', wp_styles()->get_data( 'wp-content-connect-admin-relationships', 'rtl' ) );
+		$this->assertFileExists( CONTENT_CONNECT_PATH . 'dist/css/admin-relationships-rtl.css' );
 		$this->assertFalse( wp_script_is( AdminScreen::BOOT_HANDLE . '-prerequisites', 'enqueued' ) );
 	}
 

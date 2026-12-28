@@ -193,7 +193,7 @@ Administrators can create, edit, disable and delete relationships under **Settin
 
 Relationships registered from code are listed read-only. Any relationship can be copied as the equivalent `define_post_to_post()` / `define_post_to_user()` PHP, to move it into code.
 
-Relationships created in the admin, called custom relationships, are stored as posts of the private `cc_relationship` post type and registered on `tenup-content-connect-init` at priority 100, after relationships registered from code at the default priority. A custom relationship whose key is already registered from code, or whose post type is no longer registered, is skipped and shown as inactive. The `GET /content-connect/v2/relationships` endpoint tells them apart through each item's `source`: `code` or `custom`, with the post's ID in `post_id`.
+Relationships created in the admin, called custom relationships, are stored as posts of the private `cc_relationship` post type and registered on `tenup-content-connect-init` at priority 100, after relationships registered from code at the default priority. Code always wins: a custom relationship whose key is registered from code, in either direction and at any priority, is skipped and shown as inactive. So is one whose post type is no longer registered. The `GET /content-connect/v2/relationships` endpoint tells them apart through each item's `source`: `code` or `custom`, with the post's ID in `post_id`.
 
 Deleting a relationship keeps the connections already made between content. They come back if the same relationship is created again.
 
@@ -211,7 +211,7 @@ Or with a filter:
 add_filter( 'tenup_content_connect_enable_admin_ui', '__return_false' );
 ```
 
-The constant takes precedence over the filter. With the screen disabled, relationships already created in the admin keep working.
+The constant takes precedence over the filter. With the screen disabled, relationships already created in the admin keep working, and only administrators can change them.
 
 ## Query Integration
 

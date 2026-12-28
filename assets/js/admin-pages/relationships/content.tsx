@@ -6,6 +6,8 @@ import React from 'react';
 /**
  * WordPress dependencies
  */
+import { useFocusOnMount, useFocusReturn, useMergeRefs } from '@wordpress/compose';
+import { __ } from '@wordpress/i18n';
 import { useNavigate, useSearch } from '@wordpress/route';
 
 /**
@@ -17,7 +19,7 @@ import { PageHeader } from '../../admin/components/PageHeader';
 import { EditorTarget } from '../../admin/hooks/use-editor-target';
 import { usePostTypeElements } from '../../admin/hooks/use-post-type-elements';
 import { useRelationshipRows } from '../../admin/hooks/use-relationship-rows';
-import '../../../css/admin-relationships.css';
+import { discardChangesAnd } from '../../admin/utils/unsaved-changes';
 
 type EditorSearch = {
 	edit?: number | string;
@@ -51,10 +53,10 @@ const getTarget = (search: EditorSearch): EditorTarget | null => {
 
 function Stage() {
 	const navigate = useSearchNavigate();
-	const { isLoading, rows } = useRelationshipRows();
+	const { isLoading, hasError, rows } = useRelationshipRows();
 	const [, postTypes] = usePostTypeElements();
 
-	const open = (search: EditorSearch) => navigate({ search });
+	const open = (search: EditorSearch) => discardChangesAnd(() => navigate({ search }));
 
 	return (
 		<div className="content-connect-admin content-connect-admin--boot">
@@ -64,6 +66,7 @@ function Stage() {
 				<RelationshipsList
 					rows={rows}
 					isLoading={isLoading}
+					hasError={hasError}
 					postTypes={postTypes}
 					onEdit={(row) => open({ edit: row.postId })}
 					onDuplicate={(row) => open({ duplicate: row.id })}
@@ -73,27 +76,46 @@ function Stage() {
 	);
 }
 
-function Inspector() {
+function InspectorPanel({ target }: { target: EditorTarget }) {
 	const navigate = useSearchNavigate();
-	const search = useSearch({ strict: false }) as EditorSearch;
-	const { isLoading, rows } = useRelationshipRows();
+	const { isLoading, hasError, rows } = useRelationshipRows();
+	const ref = useMergeRefs([useFocusOnMount(true), useFocusReturn()]);
 
-	const target = getTarget(search);
+	const onClose = () => {
+		navigate({ search: {} });
+	};
 
-	if (!target) {
-		return null;
-	}
+	const onKeyDown = (event: React.KeyboardEvent) => {
+		if (event.key === 'Escape' && !event.defaultPrevented) {
+			discardChangesAnd(onClose);
+		}
+	};
 
 	return (
-		<div className="content-connect-admin-inspector">
+		<div
+			ref={ref}
+			className="content-connect-admin-inspector"
+			role="region"
+			aria-label={__('Relationship editor', 'wp-content-connect')}
+			tabIndex={-1}
+			onKeyDown={onKeyDown}
+		>
 			<EditorPanel
 				target={target}
 				rows={rows}
 				isLoading={isLoading}
-				onClose={() => navigate({ search: {} })}
+				hasError={hasError}
+				onClose={onClose}
 			/>
 		</div>
 	);
+}
+
+function Inspector() {
+	const target = getTarget(useSearch({ strict: false }) as EditorSearch);
+
+	// Keyed by target, so focus moves to the panel each time it opens another relationship.
+	return target ? <InspectorPanel key={JSON.stringify(target)} target={target} /> : null;
 }
 
 export const stage = Stage;

@@ -240,4 +240,117 @@ class LoaderTest extends ContentConnectTestCase {
 
 		$this->assertIsArray( get_option( Loader::OPTION ) );
 	}
+
+	/**
+	 * Tests that a custom relationship is skipped when code registered its reverse.
+	 *
+	 * @return void
+	 */
+	public function test_reverse_key_records_error() {
+		$post_id  = $this->create_custom_relationship();
+		$registry = new Registry();
+		$loader   = new Loader();
+
+		$registry->define_post_to_post( 'tire', 'car', 'stored' );
+		$loader->register( $registry );
+
+		$this->assertArrayHasKey( $post_id, $loader->get_errors() );
+		$this->assertSame( array( 'tire_car_stored' ), array_keys( $registry->get_post_to_post_relationships() ) );
+	}
+
+	/**
+	 * Tests that code registering the same relationship later replaces the custom one.
+	 *
+	 * @dataProvider data_later_definitions
+	 *
+	 * @param  string $from Post type the later relationship starts from.
+	 * @param  string $to   Related post type.
+	 * @return void
+	 */
+	public function test_later_code_replaces_custom_relationship( $from, $to ) {
+		$post_id  = $this->create_custom_relationship();
+		$registry = new Registry();
+		$loader   = new Loader();
+
+		$loader->register( $registry );
+		$defined = $registry->define_post_to_post( $from, $to, 'stored' );
+
+		$this->assertSame( array( "{$from}_{$to}_stored" => $defined ), $registry->get_post_to_post_relationships() );
+		$this->assertNull( $loader->get_post_id( 'car_tire_stored' ) );
+		$this->assertArrayHasKey( $post_id, $loader->get_errors() );
+	}
+
+	/**
+	 * Later definitions that use the key of the stored relationship.
+	 *
+	 * @return array[]
+	 */
+	public function data_later_definitions() {
+		return array(
+			'same direction' => array( 'car', 'tire' ),
+			'reverse'        => array( 'tire', 'car' ),
+		);
+	}
+
+	/**
+	 * Tests that code registering the same post-to-user relationship later replaces the custom one.
+	 *
+	 * @return void
+	 */
+	public function test_later_code_replaces_custom_post_to_user_relationship() {
+		$post_id  = $this->create_custom_relationship( array( 'rel_type' => 'post-to-user' ) );
+		$registry = new Registry();
+		$loader   = new Loader();
+
+		$loader->register( $registry );
+		$defined = $registry->define_post_to_user( 'car', 'stored' );
+
+		$this->assertSame( array( 'car_user_stored' => $defined ), $registry->get_post_to_user_relationships() );
+		$this->assertArrayHasKey( $post_id, $loader->get_errors() );
+	}
+
+	/**
+	 * Tests that the first of two custom relationships with the same key stays registered.
+	 *
+	 * @dataProvider data_same_key_meta
+	 *
+	 * @param  array $meta Meta both relationships share.
+	 * @return void
+	 */
+	public function test_first_custom_relationship_keeps_key( $meta ) {
+		$first_id  = $this->create_custom_relationship( $meta );
+		$second_id = $this->create_custom_relationship( $meta );
+		$loader    = new Loader();
+
+		$loader->register( new Registry() );
+
+		$this->assertSame( array( $second_id ), array_keys( $loader->get_errors() ) );
+		$this->assertSame( $first_id, $loader->get_post_id( Loader::get_key( Loader::read_post( $first_id ) ) ) );
+	}
+
+	/**
+	 * Meta for relationships that share a key.
+	 *
+	 * @return array[]
+	 */
+	public function data_same_key_meta() {
+		return array(
+			'one related type'      => array( array() ),
+			'several related types' => array( array( 'rel_to' => array( 'tire', 'post' ) ) ),
+			'post-to-user'          => array( array( 'rel_type' => 'post-to-user' ) ),
+		);
+	}
+
+	/**
+	 * Tests that two definitions from code still conflict.
+	 *
+	 * @return void
+	 */
+	public function test_code_relationships_still_conflict() {
+		$registry = new Registry();
+		$registry->define_post_to_post( 'car', 'tire', 'stored' );
+
+		$this->expectException( \Exception::class );
+		$registry->define_post_to_post( 'car', 'tire', 'stored' );
+	}
 }

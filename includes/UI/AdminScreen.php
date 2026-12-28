@@ -161,13 +161,13 @@ class AdminScreen {
 		<style>
 			#wpwrap { background: var(--wpds-color-foreground-content-neutral, var(--wpds-color-fg-content-neutral, #1e1e1e)); overflow-y: auto; }
 			body { background: #fff; }
-			#wpcontent { padding-left: 0; }
+			#wpcontent { padding-inline-start: 0; }
 			#wpbody-content { padding-bottom: 0; }
 			#wpbody-content > div:not(.boot-layout-container):not(#screen-meta) { display: none; }
 			#wpfooter { display: none; }
 			.a11y-speak-region { left: -1px; top: -1px; }
 			ul#adminmenu a.wp-has-current-submenu::after,
-			ul#adminmenu > li.current > a.current::after { border-right-color: #fff; }
+			ul#adminmenu > li.current > a.current::after { border-inline-end-color: #fff; }
 			@media (min-width: 782px) { #wpwrap { overflow-y: initial; } }
 		</style>
 		<div id="<?php echo esc_attr( self::BOOT_MOUNT_ID ); ?>" class="boot-layout-container"></div>
@@ -264,14 +264,33 @@ class AdminScreen {
 		wp_enqueue_script_module( self::BOOT_HANDLE );
 		wp_enqueue_style( self::BOOT_HANDLE . '-prerequisites' );
 
-		if ( file_exists( $modules_path . 'content.css' ) ) {
-			wp_enqueue_style(
-				self::BOOT_HANDLE,
-				$modules_url . 'content.css',
-				array( self::BOOT_HANDLE . '-prerequisites' ),
-				$version
-			);
+		$this->enqueue_screen_style( array( self::BOOT_HANDLE . '-prerequisites' ) );
+	}
+
+	/**
+	 * Enqueues the stylesheet of the screen, which right-to-left locales replace
+	 * with its own version.
+	 *
+	 * @since 2.1.0
+	 *
+	 * @param  string[] $dependencies Style handles the stylesheet depends on.
+	 * @return void
+	 */
+	protected function enqueue_screen_style( $dependencies ) {
+
+		if ( ! file_exists( CONTENT_CONNECT_PATH . 'dist/css/admin-relationships.asset.php' ) ) {
+			return;
 		}
+
+		$asset_info = require CONTENT_CONNECT_PATH . 'dist/css/admin-relationships.asset.php';
+
+		wp_enqueue_style(
+			'wp-content-connect-admin-relationships',
+			CONTENT_CONNECT_URL . 'dist/css/admin-relationships.css',
+			$dependencies,
+			$asset_info['version']
+		);
+		wp_style_add_data( 'wp-content-connect-admin-relationships', 'rtl', 'replace' );
 	}
 
 	/**
@@ -297,18 +316,7 @@ class AdminScreen {
 			wp_set_script_translations( 'wp-content-connect-admin-relationships', 'wp-content-connect' );
 		}
 
-		wp_enqueue_style( 'wp-components' );
-
-		if ( file_exists( CONTENT_CONNECT_PATH . 'dist/css/admin-relationships.asset.php' ) ) {
-			$asset_info = require CONTENT_CONNECT_PATH . 'dist/css/admin-relationships.asset.php';
-
-			wp_enqueue_style(
-				'wp-content-connect-admin-relationships',
-				CONTENT_CONNECT_URL . 'dist/css/admin-relationships.css',
-				array( 'wp-components' ),
-				$asset_info['version']
-			);
-		}
+		$this->enqueue_screen_style( array( 'wp-components' ) );
 	}
 
 	/**

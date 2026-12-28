@@ -139,23 +139,37 @@ test.describe('Relationships admin screen', () => {
 		page,
 		testData,
 	}) => {
-		const meta = JSON.stringify({
-			rel_type: 'post-to-post',
+		createCustomRelationship('Enabled residents', {
+			rel_from: 'city',
+			rel_to: ['person'],
+			rel_name: 'enabled-residents',
+		});
+		createCustomRelationship('Disabled residents', {
 			rel_from: 'city',
 			rel_to: ['person'],
 			rel_name: 'disabled-residents',
 		});
 
-		wpCli(
-			`post create --post_type=cc_relationship --post_status=draft --post_title="Disabled residents" --meta_input='${meta}'`,
-		);
+		// Panels are titled with the relationship name by default.
+		const enabledPanel = page.getByRole('button', { name: 'enabled-residents', exact: true });
+		const disabledPanel = page.getByRole('button', { name: 'disabled-residents', exact: true });
 
 		await admin.editPost(testData.posts.city[0]);
 		await editor.openDocumentSettingsSidebar();
+		await expect(disabledPanel).toBeVisible({ timeout: TIMEOUTS.PANEL_VISIBLE });
 
+		await page.goto(ADMIN_PAGE);
+		await runRowAction(page, /Disabled residents/, 'Disable');
 		await expect(
-			page.locator('.content-connect-relationship-manager-city_person_disabled-residents'),
-		).toHaveCount(0);
+			page
+				.getByRole('row', { name: /Disabled residents/ })
+				.getByRole('cell', { name: 'Disabled', exact: true }),
+		).toBeVisible();
+
+		await admin.editPost(testData.posts.city[0]);
+		await editor.openDocumentSettingsSidebar();
+		await expect(enabledPanel).toBeVisible({ timeout: TIMEOUTS.PANEL_VISIBLE });
+		await expect(disabledPanel).toHaveCount(0);
 	});
 
 	test('summarizes the fields that identify stored connections when editing', async ({
@@ -378,7 +392,7 @@ test.describe('Relationships admin screen', () => {
 		await page.goto(ADMIN_PAGE);
 
 		const row = page.getByRole('row', { name: /Orphaned relationship/ });
-		await expect(row.getByRole('cell', { name: 'Inactive', exact: true })).toBeVisible({
+		await expect(row.getByRole('cell', { name: /^Inactive .*retired_type/ })).toBeVisible({
 			timeout: TIMEOUTS.PANEL_VISIBLE,
 		});
 	});
@@ -439,7 +453,27 @@ test.describe('Relationships admin screen', () => {
 
 		await expect(ccPage.getSelectedItems(relKey)).toHaveCount(1);
 		await expect(ccPage.getContentPickerSearchInput(relKey)).toHaveCount(0);
-		// Reordering is off for this relationship.
+	});
+
+	test('offers no reordering when it is off', async ({ admin, editor, page, testData }) => {
+		const ccPage = new ContentConnectPage(page);
+		const relKey = 'city_person_unordered-residents';
+
+		createCustomRelationship('Unordered residents', {
+			rel_from: 'city',
+			rel_to: ['person'],
+			rel_name: 'unordered-residents',
+			from_args: { enable_ui: true, sortable: false, max_items: 5 },
+		});
+
+		await admin.editPost(testData.posts.city[2]);
+		await editor.openDocumentSettingsSidebar();
+		await ccPage.expandRelationshipPanel(relKey);
+
+		// The picker shows reorder controls only once there are two items to order.
+		await ccPage.searchAndSelectItem(relKey, 'Person 2');
+		await ccPage.searchAndSelectItem(relKey, 'Person 3');
+		await expect(ccPage.getSelectedItems(relKey)).toHaveCount(2);
 		await expect(ccPage.getRelationshipManager(relKey).locator('.move-up-button')).toHaveCount(
 			0,
 		);
@@ -537,6 +571,98 @@ test.describe('Relationships admin screen', () => {
 
 		await panel.getByLabel('Maximum items').first().fill('5');
 		await expect(save).toBeEnabled();
+	});
+
+	test('explains a missing related post type and ignores hidden settings', async ({ page }) => {
+		await page.goto(ADMIN_PAGE);
+		await page.getByRole('button', { name: 'Add new Relationship' }).click();
+
+		const panel = editorPanel(page);
+		const save = panel.getByRole('button', { name: 'Save' });
+		const message = panel.getByText('Choose at least one related post type.');
+
+		await panel.getByLabel('Label').fill('Explained residents');
+		await panel.getByRole('combobox', { name: /^Post type/ }).selectOption({ label: 'Cities' });
+		await expect(message).toBeVisible();
+
+		await panel.getByRole('radio', { name: 'Posts to users' }).check();
+		await expect(save).toBeEnabled();
+		await panel.getByRole('radio', { name: 'Posts to posts' }).check();
+		await expect(message).toBeVisible();
+		await expect(save).toBeDisabled();
+
+		await panel.getByRole('checkbox', { name: 'People' }).check();
+		await expect(message).toHaveCount(0);
+
+		await panel.getByLabel('Maximum items').first().fill('');
+		await expect(save).toBeDisabled();
+		await panel.getByLabel('Show panel in the editor').uncheck();
+		await expect(save).toBeEnabled();
+	});
+
+	test('asks before discarding unsaved changes', async ({ page }) => {
+		await page.goto(ADMIN_PAGE);
+		await page.getByRole('button', { name: 'Add new Relationship' }).click();
+
+		const panel = editorPanel(page);
+		await panel.getByLabel('Label').fill('Unsaved residents');
+
+		page.once('dialog', (dialog) => dialog.dismiss());
+		await panel.getByRole('button', { name: 'Cancel' }).click();
+		await expect(panel.getByLabel('Label')).toHaveValue('Unsaved residents');
+
+		page.once('dialog', (dialog) => dialog.accept());
+		await panel.getByLabel('Label').press('Escape');
+		await expect(panel).toHaveCount(0);
+	});
+
+	test('keeps unsaved changes when another relationship changes', async ({ page }) => {
+		test.skip(!hasBootLayout(), 'The slide-out panel covers the list.');
+
+		createCustomRelationship('Edited residents', {
+			rel_from: 'city',
+			rel_to: ['person'],
+			rel_name: 'edited-residents',
+		});
+		createCustomRelationship('Toggled residents', {
+			rel_from: 'city',
+			rel_to: ['person'],
+			rel_name: 'toggled-residents',
+		});
+		const id = wpCli(
+			`eval 'echo "id:" . get_page_by_path( "edited-residents", OBJECT, "cc_relationship" )->ID . ";";'`,
+		).match(/id:(\d+);/)?.[1];
+
+		await page.goto(`${ADMIN_PAGE}&p=${encodeURIComponent(`/?edit=${id}`)}`);
+
+		const label = editorPanel(page).getByLabel('Label');
+		await expect(label).toHaveValue('Edited residents', { timeout: TIMEOUTS.PANEL_VISIBLE });
+		await label.fill('Edited but not saved');
+
+		await runRowAction(page, /Toggled residents/, 'Disable');
+		await expect(
+			page
+				.getByRole('row', { name: /Toggled residents/ })
+				.getByRole('cell', { name: 'Disabled', exact: true }),
+		).toBeVisible();
+		await expect(label).toHaveValue('Edited but not saved');
+	});
+
+	test('reports relationships that could not be loaded', async ({ page }) => {
+		await page.route(/custom-relationships/, (route) =>
+			route.fulfill({
+				status: 500,
+				contentType: 'application/json',
+				body: '{"code":"error","message":"Failed"}',
+			}),
+		);
+		await page.goto(ADMIN_PAGE);
+
+		await expect(
+			page
+				.locator('.content-connect-admin')
+				.getByText('Some relationships could not be loaded.', { exact: false }),
+		).toBeVisible({ timeout: TIMEOUTS.PANEL_VISIBLE });
 	});
 
 	test('edits in a slide-out panel without the boot layout', async ({ page }) => {

@@ -317,6 +317,7 @@ class PostTypeTest extends ContentConnectTestCase {
 
 		$this->assertSame( 400, $response->get_status() );
 		$this->assertSame( 'rest_out_of_bounds', $response->get_data()['code'] );
+		$this->assertSame( 0, $this->count_custom_relationships(), 'A rejected request must not leave a post behind.' );
 	}
 
 	/**
@@ -339,6 +340,171 @@ class PostTypeTest extends ContentConnectTestCase {
 
 		$this->assertSame( 400, $response->get_status() );
 		$this->assertSame( 'rest_additional_properties_forbidden', $response->get_data()['code'] );
+		$this->assertSame( 0, $this->count_custom_relationships(), 'A rejected request must not leave a post behind.' );
+	}
+
+	/**
+	 * Tests that a name over the maximum length is rejected without leaving a post behind.
+	 *
+	 * @return void
+	 */
+	public function test_rejects_long_name() {
+		$response = $this->create_via_rest( array( 'rel_name' => str_repeat( 'a', 65 ) ) );
+
+		$this->assertSame( 400, $response->get_status() );
+		$this->assertSame( 0, $this->count_custom_relationships() );
+	}
+
+	/**
+	 * Tests that an invalid panel setting rejects the whole update.
+	 *
+	 * @return void
+	 */
+	public function test_invalid_update_changes_nothing() {
+		$post_id  = $this->create_custom_relationship( array( 'rel_name' => 'rest-atomic' ) );
+		$response = $this->update_via_rest(
+			$post_id,
+			array(
+				'title' => 'Changed',
+				'meta'  => array( 'to_args' => array( 'max_items' => 0 ) ),
+			)
+		);
+
+		$this->assertSame( 400, $response->get_status() );
+		$this->assertSame( 'Stored relationship', get_post( $post_id )->post_title );
+	}
+
+	/**
+	 * Tests that repeated related post types are rejected.
+	 *
+	 * @return void
+	 */
+	public function test_rejects_repeated_related_post_types() {
+		$response = $this->create_via_rest(
+			array(
+				'rel_name' => 'rest-repeated',
+				'rel_to'   => array( 'tire', 'tire' ),
+			)
+		);
+
+		$this->assertSame( 400, $response->get_status() );
+		$this->assertSame( 0, $this->count_custom_relationships() );
+	}
+
+	/**
+	 * Tests that a trashed relationship cannot be published once another uses its key.
+	 *
+	 * @return void
+	 */
+	public function test_cannot_republish_when_key_was_taken() {
+		$post_id = $this->create_custom_relationship( array( 'rel_name' => 'rest-retaken' ) );
+		wp_trash_post( $post_id );
+
+		$this->assertSame( 201, $this->create_via_rest( array( 'rel_name' => 'rest-retaken' ) )->get_status() );
+
+		$response = $this->update_via_rest( $post_id, array( 'status' => 'publish' ) );
+
+		$this->assertSame( 400, $response->get_status() );
+		$this->assertSame( 'rest_relationship_exists', $response->get_data()['code'] );
+		$this->assertSame( 'trash', get_post_status( $post_id ) );
+	}
+
+	/**
+	 * Tests that a disabled relationship can be enabled again.
+	 *
+	 * @return void
+	 */
+	public function test_can_republish_disabled_relationship() {
+		$post_id = $this->create_custom_relationship( array( 'rel_name' => 'rest-enabled' ), array( 'post_status' => 'draft' ) );
+
+		$this->assertSame( 200, $this->update_via_rest( $post_id, array( 'status' => 'publish' ) )->get_status() );
+	}
+
+	/**
+	 * Tests that every status that can return to the list keeps its key reserved.
+	 *
+	 * @dataProvider data_reserving_statuses
+	 *
+	 * @param  string $status Post status.
+	 * @return void
+	 */
+	public function test_status_reserves_key( $status ) {
+		$this->create_custom_relationship( array( 'rel_name' => 'rest-reserved' ), array( 'post_status' => $status ) );
+
+		$response = $this->create_via_rest( array( 'rel_name' => 'rest-reserved' ) );
+
+		$this->assertSame( 'rest_relationship_exists', $response->get_data()['code'] );
+	}
+
+	/**
+	 * Statuses that keep a relationship key reserved.
+	 *
+	 * @return array[]
+	 */
+	public function data_reserving_statuses() {
+		return array(
+			'draft'   => array( 'draft' ),
+			'pending' => array( 'pending' ),
+			'private' => array( 'private' ),
+		);
+	}
+
+	/**
+	 * Tests that a post-to-user relationship accepts its own values back.
+	 *
+	 * @return void
+	 */
+	public function test_post_to_user_accepts_its_own_values() {
+		$post_id = $this->create_custom_relationship(
+			array(
+				'rel_type' => 'post-to-user',
+				'rel_name' => 'rest-round-trip',
+			)
+		);
+
+		$response = $this->update_via_rest( $post_id, array( 'meta' => array( 'rel_to' => array( 'tire' ) ) ) );
+
+		$this->assertSame( 200, $response->get_status() );
+	}
+
+	/**
+	 * Tests that disabling the admin UI removes the endpoints and keeps relationships restricted.
+	 *
+	 * @return void
+	 */
+	public function test_disabled_admin_ui_keeps_capabilities() {
+		$post_id = $this->create_custom_relationship( array( 'rel_name' => 'rest-disabled-ui' ) );
+
+		add_filter( 'tenup_content_connect_enable_admin_ui', '__return_false' );
+		unregister_post_type( PostType::POST_TYPE );
+		$this->register_custom_relationship_post_type();
+
+		$response = rest_do_request( new \WP_REST_Request( 'GET', '/content-connect/v2/custom-relationships' ) );
+		$this->assertSame( 404, $response->get_status() );
+
+		wp_set_current_user( $this->factory()->user->create( array( 'role' => 'editor' ) ) );
+
+		$this->assertFalse( current_user_can( 'edit_post', $post_id ) );
+		$this->assertFalse( current_user_can( 'delete_post', $post_id ) );
+		$this->assertFalse( current_user_can( 'edit_post_meta', $post_id, 'rel_name' ) );
+	}
+
+	/**
+	 * Counts the stored custom relationships in any status.
+	 *
+	 * @return int
+	 */
+	private function count_custom_relationships() {
+		return count(
+			get_posts(
+				array(
+					'post_type'      => PostType::POST_TYPE,
+					'post_status'    => 'any',
+					'posts_per_page' => -1,
+					'fields'         => 'ids',
+				)
+			)
+		);
 	}
 
 	/**

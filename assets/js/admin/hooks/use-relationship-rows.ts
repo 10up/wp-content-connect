@@ -13,8 +13,9 @@ import { codeToRow, recordToRow } from '../utils/records';
 import { RELATIONSHIP_POST_TYPE } from './use-post-type-elements';
 
 const CUSTOM_RELATIONSHIPS_QUERY = {
-	status: 'publish,draft',
-	per_page: 100,
+	// Every status that holds a relationship key, so none is hidden from the list.
+	status: 'publish,future,draft,pending,private',
+	per_page: -1,
 	context: 'edit',
 };
 
@@ -49,7 +50,7 @@ const fetchCodeRelationships = (): Promise<CodeRelationship[]> => {
  * Returns every relationship as a list row: custom relationships first, then
  * the ones registered from code.
  */
-export function useRelationshipRows(): { isLoading: boolean; rows: Row[] } {
+export function useRelationshipRows(): { isLoading: boolean; hasError: boolean; rows: Row[] } {
 	const { records, hasResolved } = useEntityRecords<CustomRelationshipRecord>(
 		'postType',
 		RELATIONSHIP_POST_TYPE,
@@ -57,11 +58,17 @@ export function useRelationshipRows(): { isLoading: boolean; rows: Row[] } {
 	);
 
 	const [codeRelationships, setCodeRelationships] = useState<CodeRelationship[] | null>(null);
+	const [hasCodeError, setHasCodeError] = useState(false);
 
 	useEffect(() => {
 		fetchCodeRelationships()
 			.then(setCodeRelationships)
-			.catch(() => setCodeRelationships([]));
+			.catch(() => {
+				// A failed request is not kept, so the next caller tries again.
+				codeRelationshipsRequest = null;
+				setHasCodeError(true);
+				setCodeRelationships([]);
+			});
 	}, []);
 
 	const rows = useMemo(
@@ -69,8 +76,12 @@ export function useRelationshipRows(): { isLoading: boolean; rows: Row[] } {
 		[records, codeRelationships],
 	);
 
+	// A failed request resolves without records; an empty list resolves with an empty array.
+	const hasRecordsError = hasResolved && !records;
+
 	return {
 		isLoading: !hasResolved || codeRelationships === null,
+		hasError: hasCodeError || hasRecordsError,
 		rows,
 	};
 }

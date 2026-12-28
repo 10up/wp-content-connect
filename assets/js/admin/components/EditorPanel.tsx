@@ -20,13 +20,14 @@ type EditorPanelProps = {
 	target: EditorTarget;
 	rows: Row[];
 	isLoading: boolean;
+	hasError: boolean;
 	onClose(): void;
 };
 
 /**
  * Opens the relationship editor for a target, once the target resolves.
  */
-export function EditorPanel({ target, rows, isLoading, onClose }: EditorPanelProps) {
+export function EditorPanel({ target, rows, isLoading, hasError, onClose }: EditorPanelProps) {
 	const state = useEditorState(target, rows, isLoading);
 
 	switch (state.status) {
@@ -39,7 +40,11 @@ export function EditorPanel({ target, rows, isLoading, onClose }: EditorPanelPro
 		case 'missing':
 			return (
 				<div className="content-connect-editor__placeholder">
-					<p>{__('This relationship no longer exists.', 'wp-content-connect')}</p>
+					<p>
+						{hasError
+							? __('This relationship could not be loaded.', 'wp-content-connect')
+							: __('This relationship no longer exists.', 'wp-content-connect')}
+					</p>
 					<Button variant="secondary" onClick={onClose} __next40pxDefaultSize>
 						{__('Close', 'wp-content-connect')}
 					</Button>

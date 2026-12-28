@@ -29,7 +29,7 @@ import { SlideOut } from './SlideOut';
  */
 export function App() {
 	const [target, setTarget] = useState<EditorTarget | null>(null);
-	const { isLoading, rows } = useRelationshipRows();
+	const { isLoading, hasError, rows } = useRelationshipRows();
 	const [, postTypes] = usePostTypeElements();
 
 	const notices = useSelect((select) => select(noticesStore).getNotices(), []);
@@ -49,6 +49,7 @@ export function App() {
 				<RelationshipsList
 					rows={rows}
 					isLoading={isLoading}
+					hasError={hasError}
 					postTypes={postTypes}
 					onEdit={(row) => setTarget({ type: 'edit', postId: row.postId as number })}
 					onDuplicate={(row) => setTarget({ type: 'duplicate', rowId: row.id })}
@@ -68,6 +69,7 @@ export function App() {
 						target={target}
 						rows={rows}
 						isLoading={isLoading}
+						hasError={hasError}
 						onClose={onClose}
 					/>
 				</SlideOut>

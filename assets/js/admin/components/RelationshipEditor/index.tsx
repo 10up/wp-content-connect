@@ -10,8 +10,8 @@ import { Button, Notice, Panel, PanelBody, Spinner } from '@wordpress/components
 import { useInstanceId } from '@wordpress/compose';
 import { store as coreStore } from '@wordpress/core-data';
 import { useDispatch } from '@wordpress/data';
-import { DataForm, useFormValidity } from '@wordpress/dataviews/wp';
-import { useMemo, useState } from '@wordpress/element';
+import { DataForm } from '@wordpress/dataviews/wp';
+import { useEffect, useMemo, useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 import { closeSmall } from '@wordpress/icons';
 import { store as noticesStore } from '@wordpress/notices';
@@ -23,9 +23,11 @@ import { cleanForSlug } from '@wordpress/url';
 import { FormValues } from '../../types';
 import { sanitizeName } from '../../utils/name';
 import { formValuesToRecord } from '../../utils/records';
+import { discardChangesAnd, setUnsavedChanges } from '../../utils/unsaved-changes';
 import { RELATIONSHIP_POST_TYPE, usePostTypeElements } from '../../hooks/use-post-type-elements';
-import { getFields, getForm, getSections } from './fields';
+import { getFields, getForm, getSections, withChosenPostTypes } from './fields';
 import { LockedSummary } from './LockedSummary';
+import { getFormValidity } from './validity';
 
 type RelationshipEditorProps = {
 	// Post ID of the custom relationship being edited; omitted when creating one.
@@ -38,6 +40,8 @@ export function RelationshipEditor({ postId, initialValues, onClose }: Relations
 	const isEditing = Boolean(postId);
 	const headingId = useInstanceId(RelationshipEditor, 'content-connect-editor-title');
 
+	// The values the editor opened with; later changes to the prop are ignored.
+	const [openedValues] = useState<FormValues>(initialValues);
 	const [values, setValues] = useState<FormValues>(initialValues);
 	const [isNameEdited, setIsNameEdited] = useState(isEditing || initialValues.rel_name !== '');
 	const [isSaving, setIsSaving] = useState(false);
@@ -47,14 +51,35 @@ export function RelationshipEditor({ postId, initialValues, onClose }: Relations
 	const { saveEntityRecord, invalidateResolutionForStoreSelector } = useDispatch(coreStore);
 	const { createSuccessNotice } = useDispatch(noticesStore);
 
-	const fields = useMemo(() => getFields(postTypes), [postTypes]);
+	const fields = useMemo(
+		() => getFields(withChosenPostTypes(postTypes, openedValues)),
+		[postTypes, openedValues],
+	);
 	const sections = useMemo(
 		() => getSections(values.rel_type, isEditing),
 		[values.rel_type, isEditing],
 	);
 	// Validity covers every section, so one invalid field anywhere blocks saving.
-	const form = useMemo(() => getForm(sections.flatMap((section) => section.fields)), [sections]);
-	const { validity, isValid } = useFormValidity(values, fields, form);
+	const validity = useMemo(
+		() =>
+			getFormValidity(
+				values,
+				fields,
+				sections.flatMap((section) => section.fields),
+			),
+		[values, fields, sections],
+	);
+	const isValid = validity === undefined;
+
+	const isDirty = JSON.stringify(values) !== JSON.stringify(openedValues);
+
+	useEffect(() => {
+		setUnsavedChanges(isDirty);
+
+		return () => setUnsavedChanges(false);
+	}, [isDirty]);
+
+	const onCancel = () => discardChangesAnd(onClose);
 
 	const title = isEditing
 		? __('Edit relationship', 'wp-content-connect')
@@ -106,6 +131,7 @@ export function RelationshipEditor({ postId, initialValues, onClose }: Relations
 				{ type: 'snackbar' },
 			);
 
+			setUnsavedChanges(false);
 			onClose();
 		} catch (saveError) {
 			setError(
@@ -125,7 +151,7 @@ export function RelationshipEditor({ postId, initialValues, onClose }: Relations
 				<Button
 					icon={closeSmall}
 					label={__('Close', 'wp-content-connect')}
-					onClick={onClose}
+					onClick={onCancel}
 					size="compact"
 				/>
 			</div>
@@ -169,7 +195,7 @@ export function RelationshipEditor({ postId, initialValues, onClose }: Relations
 			</div>
 
 			<div className="content-connect-editor__footer">
-				<Button variant="tertiary" onClick={onClose} __next40pxDefaultSize>
+				<Button variant="tertiary" onClick={onCancel} __next40pxDefaultSize>
 					{__('Cancel', 'wp-content-connect')}
 				</Button>
 				<Button

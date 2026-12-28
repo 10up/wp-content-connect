@@ -76,7 +76,12 @@ export function DeleteModal({ items, closeModal, onActionPerformed }: RenderModa
 				)
 			: sprintf(
 					/* translators: %d: number of relationships */
-					__('Delete %d relationships?', 'wp-content-connect'),
+					_n(
+						'Delete %d relationship?',
+						'Delete %d relationships?',
+						items.length,
+						'wp-content-connect',
+					),
 					items.length,
 				);
 

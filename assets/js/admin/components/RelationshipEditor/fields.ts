@@ -99,7 +99,7 @@ export const getFields = (postTypes: PostTypeElement[]): Field<FormValues>[] => 
 		isVisible: isPostToPost,
 		isValid: {
 			custom: (item) =>
-				isPostToPost(item) && item.rel_to.length === 0
+				item.rel_to.length === 0
 					? __('Choose at least one related post type.', 'wp-content-connect')
 					: null,
 		},
@@ -130,14 +130,24 @@ export const getFields = (postTypes: PostTypeElement[]): Field<FormValues>[] => 
 		type: 'integer',
 		label: __('Maximum items', 'wp-content-connect'),
 		isVisible: (item) => isPostToPost(item) && item.to_enable_ui,
-		isValid: {
-			custom: (item) =>
-				isPostToPost(item) && item.to_enable_ui
-					? validateMaxItems(item.to_max_items)
-					: null,
-		},
+		isValid: { custom: (item) => validateMaxItems(item.to_max_items) },
 	},
 ];
+
+/**
+ * Returns the post types to choose from, with any already chosen one that the
+ * list leaves out, such as when duplicating a relationship registered from code.
+ */
+export const withChosenPostTypes = (
+	postTypes: PostTypeElement[],
+	{ rel_from: from, rel_to: to }: Pick<FormValues, 'rel_from' | 'rel_to'>,
+): PostTypeElement[] => {
+	const missing = [...new Set([from, ...to])].filter(
+		(slug) => slug && !postTypes.some((postType) => postType.value === slug),
+	);
+
+	return [...postTypes, ...missing.map((slug) => ({ value: slug, label: slug }))];
+};
 
 /**
  * Fields that identify stored connections. Once a relationship is saved they

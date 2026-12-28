@@ -32,37 +32,41 @@ export const resolveEditorState = (
 		return { status: 'ready', key: 'new', initialValues: emptyFormValues() };
 	}
 
-	if (isLoading) {
-		return { status: 'loading' };
+	const row = rows.find((item) =>
+		target.type === 'edit' ? item.postId === target.postId : item.id === target.rowId,
+	);
+
+	// Rows load again after every save, so one already in the list keeps its editor open.
+	if (!row) {
+		return { status: isLoading ? 'loading' : 'missing' };
 	}
+
+	const values = rowToFormValues(row);
 
 	if (target.type === 'edit') {
-		const row = rows.find((item) => item.postId === target.postId);
-
-		return row
-			? {
-					status: 'ready',
-					key: `edit-${target.postId}`,
-					postId: target.postId,
-					initialValues: rowToFormValues(row),
-				}
-			: { status: 'missing' };
+		return {
+			status: 'ready',
+			key: `edit-${target.postId}`,
+			postId: target.postId,
+			initialValues: values,
+		};
 	}
 
-	const row = rows.find((item) => item.id === target.rowId);
+	// A panel title that repeats the name is the default, which the new name replaces.
+	const toLabel = (label: string) => (label === row.relName ? '' : label);
 
-	return row
-		? {
-				status: 'ready',
-				key: `duplicate-${target.rowId}`,
-				initialValues: {
-					...rowToFormValues(row),
-					/* translators: %s: relationship label */
-					title: sprintf(__('%s (copy)', 'wp-content-connect'), row.label),
-					rel_name: '',
-				},
-			}
-		: { status: 'missing' };
+	return {
+		status: 'ready',
+		key: `duplicate-${target.rowId}`,
+		initialValues: {
+			...values,
+			/* translators: %s: relationship label */
+			title: sprintf(__('%s (copy)', 'wp-content-connect'), row.label),
+			rel_name: '',
+			from_label: toLabel(values.from_label),
+			to_label: toLabel(values.to_label),
+		},
+	};
 };
 
 /**
