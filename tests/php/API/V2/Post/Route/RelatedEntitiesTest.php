@@ -1380,4 +1380,138 @@ class RelatedEntitiesTest extends ContentConnectTestCase {
 			array_map( 'intval', $relationship->get_related_ids( $source_id ) )
 		);
 	}
+
+	/**
+	 * Tests that every method rejects a post whose type is not part of the relationship.
+	 *
+	 * @dataProvider data_methods_and_types
+	 *
+	 * @param  string $method   HTTP method.
+	 * @param  string $rel_type Relationship type.
+	 * @return void
+	 */
+	public function test_rejects_post_type_outside_relationship( $method, $rel_type ) {
+		$registry = get_registry();
+		$name     = 'test-outside-' . strtolower( $method );
+
+		if ( 'post-to-user' === $rel_type ) {
+			$registry->define_post_to_user( 'car', $name );
+			$rel_key = $registry->get_relationship_key( 'car', 'user', $name );
+		} else {
+			$registry->define_post_to_post( 'car', 'tire', $name );
+			$rel_key = $registry->get_relationship_key( 'car', 'tire', $name );
+		}
+
+		$request = new \WP_REST_Request( $method, '/content-connect/v2/post/1/related' );
+		$request->set_param( 'rel_key', $rel_key );
+		$request->set_param( 'rel_type', $rel_type );
+		$request->set_param( 'related_id', 21 );
+		$request->set_param( 'related_ids', array( 21 ) );
+
+		$response = rest_do_request( $request );
+
+		$this->assertSame( 400, $response->get_status() );
+		$this->assertSame( 'rest_invalid_post_type', $response->get_data()['code'] );
+	}
+
+	/**
+	 * HTTP methods and relationship types.
+	 *
+	 * @return array[]
+	 */
+	public function data_methods_and_types() {
+		$data = array();
+
+		foreach ( array( 'GET', 'POST', 'PUT', 'DELETE' ) as $method ) {
+			foreach ( array( 'post-to-post', 'post-to-user' ) as $rel_type ) {
+				$data[ "{$method} {$rel_type}" ] = array( $method, $rel_type );
+			}
+		}
+
+		return $data;
+	}
+
+	/**
+	 * Tests that the post type is validated for a contributor's own post.
+	 *
+	 * @return void
+	 */
+	public function test_rejects_post_type_outside_relationship_for_contributor() {
+		$registry = get_registry();
+		$registry->define_post_to_user( 'car', 'test-outside-contributor' );
+
+		$contributor_id = $this->factory()->user->create( array( 'role' => 'contributor' ) );
+		$post_id        = $this->factory()->post->create(
+			array(
+				'post_status' => 'draft',
+				'post_author' => $contributor_id,
+			)
+		);
+
+		wp_set_current_user( $contributor_id );
+
+		$request = new \WP_REST_Request( 'GET', "/content-connect/v2/post/{$post_id}/related" );
+		$request->set_param( 'rel_key', $registry->get_relationship_key( 'car', 'user', 'test-outside-contributor' ) );
+		$request->set_param( 'rel_type', 'post-to-user' );
+
+		$response = rest_do_request( $request );
+
+		$this->assertSame( 400, $response->get_status() );
+		$this->assertSame( 'rest_invalid_post_type', $response->get_data()['code'] );
+	}
+
+	/**
+	 * Tests that both sides of a relationship are accepted, including several related post types.
+	 *
+	 * @return void
+	 */
+	public function test_accepts_both_sides_of_relationship() {
+		$registry = get_registry();
+		$registry->define_post_to_post( 'car', array( 'post', 'tire' ), 'test-both-sides' );
+		$rel_key = $registry->get_relationship_key( 'car', array( 'post', 'tire' ), 'test-both-sides' );
+
+		// Post 1 is a post, 11 is a car, and 21 is a tire.
+		foreach ( array( 1, 11, 21 ) as $post_id ) {
+			$request = new \WP_REST_Request( 'GET', "/content-connect/v2/post/{$post_id}/related" );
+			$request->set_param( 'rel_key', $rel_key );
+			$request->set_param( 'rel_type', 'post-to-post' );
+
+			$this->assertSame( 200, rest_do_request( $request )->get_status(), (string) $post_id );
+		}
+	}
+
+	/**
+	 * Tests that related posts are sorted by ID.
+	 *
+	 * @return void
+	 */
+	public function test_get_related_posts_ordered_by_id() {
+		$registry = get_registry();
+		$registry->define_post_to_post( 'post', 'post', 'test-order-id' );
+		$rel_key      = $registry->get_relationship_key( 'post', 'post', 'test-order-id' );
+		$relationship = $registry->get_post_to_post_relationship_by_key( $rel_key );
+
+		// The date order is neither ascending nor descending by ID.
+		$ids = array();
+		foreach ( array( '2020-01-02', '2020-01-03', '2020-01-01' ) as $date ) {
+			$post_id = $this->factory()->post->create( array( 'post_date' => $date . ' 00:00:00' ) );
+			$relationship->add_relationship( 1, $post_id );
+			$ids[] = $post_id;
+		}
+
+		$expected = array(
+			'asc'  => $ids,
+			'desc' => array_reverse( $ids ),
+		);
+
+		foreach ( $expected as $order => $expected_ids ) {
+			$request = new \WP_REST_Request( 'GET', '/content-connect/v2/post/1/related' );
+			$request->set_param( 'rel_key', $rel_key );
+			$request->set_param( 'rel_type', 'post-to-post' );
+			$request->set_param( 'orderby', 'id' );
+			$request->set_param( 'order', $order );
+
+			$this->assertSame( $expected_ids, wp_list_pluck( rest_do_request( $request )->get_data(), 'id' ), $order );
+		}
+	}
 }

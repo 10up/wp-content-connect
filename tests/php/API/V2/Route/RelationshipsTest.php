@@ -381,4 +381,36 @@ class RelationshipsTest extends ContentConnectTestCase {
 		$this->assertSame( 100, $relationship['from']['max_items'] );
 		$this->assertSame( 100, $relationship['to']['max_items'] );
 	}
+
+	/**
+	 * Tests that an unknown key returns an empty list.
+	 *
+	 * @dataProvider data_rel_types
+	 *
+	 * @param  string $rel_type Relationship type.
+	 * @return void
+	 */
+	public function test_unknown_key_returns_empty_list( $rel_type ) {
+		$request = new \WP_REST_Request( 'GET', '/content-connect/v2/relationships' );
+		$request->set_param( 'rel_type', $rel_type );
+		$request->set_param( 'filter_by', 'key' );
+		$request->set_param( 'filter_value', 'does-not-exist' );
+
+		$response = rest_do_request( $request );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( array(), $response->get_data() );
+	}
+
+	/**
+	 * Relationship types.
+	 *
+	 * @return array[]
+	 */
+	public function data_rel_types() {
+		return array(
+			'post-to-post' => array( 'post-to-post' ),
+			'post-to-user' => array( 'post-to-user' ),
+		);
+	}
 }

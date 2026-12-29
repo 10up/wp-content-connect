@@ -18,6 +18,12 @@ All notable changes to this project will be documented in this file, per [the Ke
 
 - Query Loops filtered by relationship no longer list unrelated posts when the relationship or source post does not exist, and no longer add sticky posts (props [@fabiankaegy](https://github.com/fabiankaegy) via [#149](https://github.com/10up/wp-content-connect/pull/149)).
 
+### Fixed
+
+- The `content-connect/v2/post/<id>/related` endpoint validates that the post type is part of the relationship (props [@s3rgiosan](https://github.com/s3rgiosan)).
+- `orderby=id` on the `content-connect/v2/post/<id>/related` endpoint now sorts related posts by ID (props [@s3rgiosan](https://github.com/s3rgiosan)).
+- The `content-connect/v2/relationships` endpoint returns an empty list, without a PHP warning, for an unknown key (props [@s3rgiosan](https://github.com/s3rgiosan)).
+
 ## [2.0.0] - 2026-11-25
 
 ### Breaking Changes
