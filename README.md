@@ -6,7 +6,7 @@
 
 ## Requirements
 
-- WordPress 6.8 or later
+- WordPress 7.0 or later
 - PHP 8.2 or later (tested through PHP 8.5)
 
 ## Overview
