@@ -6,17 +6,17 @@ All notable changes to this project will be documented in this file, per [the Ke
 
 ### Added
 
-- "Related Content" variation of the Query Loop block, with relationship filtering turned on, so editors and agents can find the related posts loop by name (props [@fabiankaegy](https://github.com/fabiankaegy), [@s3rgiosan](https://github.com/s3rgiosan) via [#149](https://github.com/10up/wp-content-connect/pull/149)).
-- The Related panel of the Query Loop block is available in the site editor, templates and patterns (props [@s3rgiosan](https://github.com/s3rgiosan) via [#149](https://github.com/10up/wp-content-connect/pull/149)).
+- "Related Content" variation of the Query Loop block, with relationship filtering turned on, so editors and agents can find the related posts loop by name (props [@fabiankaegy](https://github.com/fabiankaegy) via [#149](https://github.com/10up/wp-content-connect/pull/149)).
+- The Related panel of the Query Loop block is available in the site editor, templates and patterns (props [@fabiankaegy](https://github.com/fabiankaegy) via [#149](https://github.com/10up/wp-content-connect/pull/149)).
 
 ### Changed
 
 - Bump WordPress "tested up to" version to 7.2 (props [@zamanq](https://github.com/zamanq) via [#167](https://github.com/10up/wp-content-connect/pull/167)).
-- Query Loops filtered by relationship use the post being viewed as the source when no source post is picked. Existing blocks change when they are next edited (props [@s3rgiosan](https://github.com/s3rgiosan) via [#149](https://github.com/10up/wp-content-connect/pull/149)).
+- Query Loops filtered by relationship use the post being viewed as the source when no source post is picked. Existing blocks change when they are next edited (props [@fabiankaegy](https://github.com/fabiankaegy) via [#149](https://github.com/10up/wp-content-connect/pull/149)).
 
 ### Fixed
 
-- Query Loops filtered by relationship no longer list unrelated posts when the relationship or source post does not exist, and no longer add sticky posts (props [@s3rgiosan](https://github.com/s3rgiosan) via [#149](https://github.com/10up/wp-content-connect/pull/149)).
+- Query Loops filtered by relationship no longer list unrelated posts when the relationship or source post does not exist, and no longer add sticky posts (props [@fabiankaegy](https://github.com/fabiankaegy) via [#149](https://github.com/10up/wp-content-connect/pull/149)).
 
 ## [2.0.0] - 2026-11-25
 
