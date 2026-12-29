@@ -26,20 +26,7 @@ class BlockEditor {
 	 * @since 2.0.0
 	 */
 	public function enqueue_block_editor_assets() {
-		global $post;
-
-		if ( ! $post instanceof \WP_Post ) {
-			return;
-		}
-
-		if ( ! current_user_can( 'edit_post', $post->ID ) ) {
-			return;
-		}
-
-		// Skip loading the bundle for post types that have no registered relationships.
-		$relationships = get_post_relationships_data( $post );
-
-		if ( empty( $relationships ) ) {
+		if ( ! self::is_supported_editor() ) {
 			return;
 		}
 
@@ -65,5 +52,36 @@ class BlockEditor {
 				$asset_info['version']
 			);
 		}
+	}
+
+	/**
+	 * Checks if the current editor uses relationships.
+	 *
+	 * This is the case for posts whose post type has registered relationships, and
+	 * for the site editor, templates and patterns, which can hold Query Loop blocks
+	 * that list related posts.
+	 *
+	 * @since 2.1.0
+	 *
+	 * @return bool
+	 */
+	public static function is_supported_editor() {
+		global $post;
+
+		$screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
+
+		if ( $screen && 'site-editor' === $screen->base ) {
+			return true;
+		}
+
+		if ( ! $post instanceof \WP_Post || ! current_user_can( 'edit_post', $post->ID ) ) {
+			return false;
+		}
+
+		if ( in_array( $post->post_type, array( 'wp_block', 'wp_template', 'wp_template_part' ), true ) ) {
+			return true;
+		}
+
+		return ! empty( get_post_relationships_data( $post ) );
 	}
 }
