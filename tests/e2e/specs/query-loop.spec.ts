@@ -164,22 +164,26 @@ test.describe('Query Loop relationship support', () => {
 		const content =
 			'<!-- wp:query {"query":{"perPage":10,"postType":"course","inherit":false,"relatedToCurrentPost":true},"showRelated":true} --><div class="wp-block-query"><!-- wp:post-template --><!-- wp:post-title /--><!-- /wp:post-template --></div><!-- /wp:query -->';
 		const setContent = (id: number, value: string) =>
-			requestUtils.rest({
+			requestUtils.rest<{ slug: string }>({
 				method: 'POST',
 				path: `/wp/v2/university/${id}`,
 				data: { content: value },
 			});
 
-		await Promise.all([setContent(first, content), setContent(third, content)]);
+		const [firstPost, thirdPost] = await Promise.all([
+			setContent(first, content),
+			setContent(third, content),
+		]);
 
 		try {
 			const titles = page.locator('.wp-block-query .wp-block-post-title');
 
-			await page.goto(`/?p=${first}&post_type=university`);
+			// These URLs work with every permalink structure and without rewrite rules.
+			await page.goto(`/?university=${firstPost.slug}`);
 			await expect(titles).toHaveCount(2);
 			expect((await titles.allTextContents()).sort()).toEqual(['Course 1', 'Course 2']);
 
-			await page.goto(`/?p=${third}&post_type=university`);
+			await page.goto(`/?university=${thirdPost.slug}`);
 			await expect(titles).toHaveText(['Course 3']);
 		} finally {
 			await Promise.all([setContent(first, ''), setContent(third, '')]);
