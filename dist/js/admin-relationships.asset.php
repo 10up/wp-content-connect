@@ -1,0 +1,1 @@
+<?php return array( 'dependencies' => array( 'react', 'react-dom', 'react-jsx-runtime', 'wp-api-fetch', 'wp-components', 'wp-compose', 'wp-core-data', 'wp-data', 'wp-date', 'wp-dom-ready', 'wp-element', 'wp-hooks', 'wp-i18n', 'wp-notices', 'wp-primitives', 'wp-url' ), 'version' => '8106b93eb8e7225d7d55', 'source' => 'assets/js/admin/index.tsx' );
