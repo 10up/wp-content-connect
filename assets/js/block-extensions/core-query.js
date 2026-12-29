@@ -29,13 +29,15 @@ import { useMemo, useEffect, useRef } from '@wordpress/element';
 /**
  * Internal dependencies
  */
+import { LAYOUT_POST_TYPES } from '../layout-post-types';
 import { store } from '../store';
 
 const BlockEdit = ({ setAttributes, attributes }) => {
 	const { query, showRelated, relationshipKey, sourcePost, orderByRelationship } = attributes;
 	const { postType: queriedPostType } = query;
+	const sourcePostId = sourcePost?.[0]?.id;
 
-	const { postTypes, relationships, hasRelationships, hasMultipleRelationships, currentPostId } =
+	const { postTypes, relationships, hasRelationships, hasMultipleRelationships, sourceId, isResolved } =
 		useSelect(
 			(select) => {
 				const { getPostTypes } = select(coreStore);
@@ -44,11 +46,17 @@ const BlockEdit = ({ setAttributes, attributes }) => {
 					({ viewable, slug }) => viewable && !excludedPostTypes.includes(slug),
 				);
 
-				const currentPostId = select(editorStore).getCurrentPostId();
+				const { getCurrentPostId, getCurrentPostType } = select(editorStore);
+				const isLayout = LAYOUT_POST_TYPES.includes(getCurrentPostType());
+				const sourceId = sourcePostId || (isLayout ? null : getCurrentPostId()) || null;
 
-				const postRelationships = select(store).getRelationships(
-					sourcePost?.[0]?.id || currentPostId,
-				);
+				const { getRelationships, hasFinishedResolution, hasResolutionFailed } =
+					select(store);
+				const postRelationships = sourceId ? getRelationships(sourceId) : {};
+				const isResolved =
+					!sourceId ||
+					(hasFinishedResolution('getRelationships', [sourceId]) &&
+						!hasResolutionFailed('getRelationships', [sourceId]));
 				const filteredRelationships = Object.values(postRelationships).filter(
 					(relationship) =>
 						Array.isArray(relationship.post_type) &&
@@ -60,10 +68,11 @@ const BlockEdit = ({ setAttributes, attributes }) => {
 					relationships: filteredRelationships,
 					hasRelationships: filteredRelationships.length > 0,
 					hasMultipleRelationships: filteredRelationships.length > 1,
-					currentPostId,
+					sourceId,
+					isResolved,
 				};
 			},
-			[queriedPostType, sourcePost?.length],
+			[queriedPostType, sourcePostId],
 		);
 
 	const postTypesSlugs = useMemo(() => (postTypes || []).map(({ slug }) => slug), [postTypes]);
@@ -94,22 +103,54 @@ const BlockEdit = ({ setAttributes, attributes }) => {
 	const lastQueryRef = useRef(query);
 
 	const updatedQuery = useMemo(() => {
-		if (!showRelated || !selectedRelationship) {
-			const { relationshipQuery, orderByRelationship, ...cleanQuery } = query;
+		if (!showRelated) {
+			const {
+				relationshipQuery,
+				orderByRelationship,
+				relatedToCurrentPost,
+				...cleanQuery
+			} = query;
 			return cleanQuery;
 		}
 
-		return {
-			...query,
-			orderByRelationship: (orderByRelationship ?? true) && selectedRelationship.sortable,
-			relationshipQuery: [
+		if (!isResolved) {
+			return query;
+		}
+
+		const newQuery = { ...query };
+
+		// The server replaces the source post with the post being viewed.
+		if (sourcePostId) {
+			delete newQuery.relatedToCurrentPost;
+		} else {
+			newQuery.relatedToCurrentPost = true;
+		}
+
+		if (sourceId) {
+			// An empty name matches no relationship, so the loop lists nothing.
+			newQuery.orderByRelationship =
+				(orderByRelationship ?? true) && !!selectedRelationship?.sortable;
+			newQuery.relationshipQuery = [
 				{
-					name: selectedRelationship.rel_name,
-					related_to_post: sourcePost?.[0]?.id || currentPostId,
+					name: selectedRelationship?.rel_name ?? '',
+					related_to_post: sourceId,
 				},
-			],
-		};
-	}, [query, showRelated, orderByRelationship, selectedRelationship, sourcePost, currentPostId]);
+			];
+		} else {
+			delete newQuery.orderByRelationship;
+			delete newQuery.relationshipQuery;
+		}
+
+		return newQuery;
+	}, [
+		query,
+		showRelated,
+		orderByRelationship,
+		selectedRelationship,
+		sourcePostId,
+		sourceId,
+		isResolved,
+	]);
 
 	useEffect(() => {
 		if (JSON.stringify(lastQueryRef.current) !== JSON.stringify(updatedQuery)) {
@@ -141,7 +182,8 @@ const BlockEdit = ({ setAttributes, attributes }) => {
 		if (!value) {
 			resetAll();
 		} else {
-			setAttributes({ showRelated: value });
+			// An inherited query ignores the block's own query, relationships included.
+			setAttributes({ showRelated: value, query: { ...query, inherit: false } });
 		}
 	};
 
@@ -176,10 +218,18 @@ const BlockEdit = ({ setAttributes, attributes }) => {
 								'tenup-content-connect',
 							)}
 						/>
-						{showRelated && !hasRelationships && (
+						{showRelated && !sourceId && (
+							<Notice spokenMessage={null} status="info" isDismissible={false}>
+								{__(
+									'The related posts depend on the post being viewed. This preview lists all posts of the selected type.',
+									'tenup-content-connect',
+								)}
+							</Notice>
+						)}
+						{showRelated && sourceId && isResolved && !hasRelationships && (
 							<Notice spokenMessage={null} status="warning" isDismissible={false}>
 								{__(
-									'No relationships exist for the selected post type or post. Try selecting a different post or post type.',
+									'No relationships exist for the selected post type or post, so nothing is listed. Try selecting a different post or post type.',
 									'tenup-content-connect',
 								)}
 							</Notice>

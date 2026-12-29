@@ -257,14 +257,22 @@ while this will not work (orderby will be ignored):
 
 ## Query Loop Block
 
-Content Connect adds a **Related** panel to the Query Loop (`core/query`) block. Turn on **Only show related entities** to limit the loop to the posts related to the current post, or to a source post you pick. When more than one relationship applies to the queried post type, pick one. Sortable relationships keep their relationship order by default.
+Content Connect adds a **Related** panel to the Query Loop (`core/query`) block. Turn on **Only show related entities** to limit the loop to posts related to the post being viewed, or pick a fixed source post. When more than one relationship applies to the queried post type, pick one. Sortable relationships keep their relationship order by default.
+
+The panel is available when editing a post whose post type has relationships, and in the site editor, templates and patterns. In templates and patterns the source is only known on the front end, so the preview lists all posts of the selected type, and the first relationship between the two post types applies.
 
 The **Related Content** block variation inserts a Query Loop with this filtering already turned on. Use it to display related content rather than a hand-picked list of posts. The loop updates when relationships change, and a hand-picked list does not.
 
-The panel stores the relationship query in the block's `query` attribute, which is what the block renders from. `showRelated` and `relationshipKey` hold the panel state:
+The block renders from its `query` attribute:
+
+- `relatedToCurrentPost`: use the post being viewed as the source. The loop is empty when that post has no relationship with the queried post type.
+- `relationshipQuery`: the relationship `name` and the source, `related_to_post`. With `relatedToCurrentPost`, only the name is used, and it is optional.
+- `orderByRelationship`: use the relationship order. With `relatedToCurrentPost`, it defaults to on for sortable relationships.
+
+`showRelated`, `sourcePost`, `relationshipKey` and `orderByRelationship` on the block itself only hold the panel state. This is all a block needs when it is written outside the editor:
 
 ```html
-<!-- wp:query {"query":{"perPage":3,"postType":"course","inherit":false,"orderByRelationship":true,"relationshipQuery":[{"name":"courses","related_to_post":4}]},"showRelated":true,"relationshipKey":"university_course_courses"} -->
+<!-- wp:query {"query":{"perPage":3,"postType":"course","inherit":false,"relatedToCurrentPost":true},"showRelated":true} -->
 <div class="wp-block-query"><!-- wp:post-template -->
 <!-- wp:post-title {"isLink":true} /-->
 <!-- /wp:post-template --></div>
