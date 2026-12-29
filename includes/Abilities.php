@@ -58,7 +58,7 @@ class Abilities {
 			self::CATEGORY,
 			array(
 				'label'       => __( 'Content Connect', 'wp-content-connect' ),
-				'description' => __( 'Post-to-post and post-to-user relationships. These abilities read relationship data. To display posts related to a specific post, use a Query Loop (core/query) block with the relationship filter set (showRelated, relationshipKey, sourcePost) and inherit set to false; the list updates when that post\'s relationships change. Query Loop filtering supports post-to-post relationships only.', 'wp-content-connect' ),
+				'description' => __( 'Post-to-post and post-to-user relationships. These abilities read relationship data. To display related posts, use a Query Loop (core/query) block with showRelated set to true. In its query attribute, set postType to the related post type, inherit to false, and relatedToCurrentPost to true to list the posts related to the post being viewed. When more than one relationship links the two post types, also set relationshipQuery to [{"name": rel_name}] in query, and relationshipKey to the rel_key on the block. For a fixed source post, leave out relatedToCurrentPost, set relationshipQuery to [{"name": rel_name, "related_to_post": post ID}] in query, and set sourcePost to [{"id": post ID, "type": post type}] on the block. The list updates when the relationships change. Query Loop filtering supports post-to-post relationships only.', 'wp-content-connect' ),
 			)
 		);
 	}
