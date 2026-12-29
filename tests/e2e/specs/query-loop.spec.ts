@@ -99,4 +99,95 @@ test.describe('Query Loop relationship support', () => {
 			editor.canvas.getByText('Course 3', { exact: true }).first()
 		).toBeVisible({ timeout: TIMEOUTS.PANEL_VISIBLE });
 	});
+
+	/**
+	 * Inserts the "Related Content" variation from the block inserter.
+	 */
+	async function insertRelatedContent(page: any): Promise<void> {
+		await page.getByRole('button', { name: 'Block Inserter', exact: true }).click();
+		await page.getByRole('searchbox', { name: 'Search' }).fill('Related Content');
+		await page.getByRole('option', { name: 'Related Content', exact: true }).click();
+	}
+
+	test('lists related posts when the Related Content variation is inserted', async ({
+		admin,
+		editor,
+		page,
+		testData,
+	}) => {
+		await admin.editPost(testData.posts.university[0]);
+		await insertRelatedContent(page);
+
+		await expect
+			.poll(async () => (await editor.getBlocks()).at(-1)?.attributes.query, {
+				timeout: TIMEOUTS.PANEL_VISIBLE,
+			})
+			.toMatchObject({
+				relatedToCurrentPost: true,
+				relationshipQuery: [
+					{
+						name: expect.stringMatching(/.+/),
+						related_to_post: testData.posts.university[0],
+					},
+				],
+			});
+
+		const block = (await editor.getBlocks()).at(-1);
+		expect(block?.attributes.query.postType).not.toBe('post');
+		expect(block?.innerBlocks.map(({ name }: any) => name)).toEqual([
+			'core/post-template',
+			'core/query-no-results',
+		]);
+	});
+
+	test('does not offer Related Content for post types without relationships', async ({
+		admin,
+		page,
+	}) => {
+		await admin.createNewPost({ postType: 'page' });
+
+		const names = await page.evaluate(() =>
+			(window as any).wp.blocks
+				.getBlockVariations('core/query')
+				.map(({ name }: { name: string }) => name)
+		);
+
+		expect(names).not.toContain('content-connect/related');
+	});
+
+	test('uses the post being viewed on the front end', async ({
+		page,
+		requestUtils,
+		testData,
+	}) => {
+		const [first, , third] = testData.posts.university;
+		const content =
+			'<!-- wp:query {"query":{"perPage":10,"postType":"course","inherit":false,"relatedToCurrentPost":true},"showRelated":true} --><div class="wp-block-query"><!-- wp:post-template --><!-- wp:post-title /--><!-- /wp:post-template --></div><!-- /wp:query -->';
+		const setContent = (id: number, value: string) =>
+			requestUtils.rest<{ slug: string }>({
+				method: 'POST',
+				path: `/wp/v2/university/${id}`,
+				data: { content: value },
+			});
+
+		const [firstPost, thirdPost] = await Promise.all([
+			setContent(first, content),
+			setContent(third, content),
+		]);
+
+		try {
+			// The theme can add its own Query Loops outside of the post content.
+			const titles = page.locator('.entry-content .wp-block-query .wp-block-post-title');
+
+			// These URLs work with every permalink structure and without rewrite rules.
+			await page.goto(`/?university=${firstPost.slug}`);
+			await expect(titles).toHaveCount(2);
+			expect((await titles.allTextContents()).sort()).toEqual(['Course 1', 'Course 2']);
+
+			await page.goto(`/?university=${thirdPost.slug}`);
+			await expect(titles).toHaveText(['Course 3']);
+		} finally {
+			await Promise.all([setContent(first, ''), setContent(third, '')]);
+		}
+	});
 });

@@ -12,13 +12,16 @@ import { store as editorStore, PluginDocumentSettingPanel } from '@wordpress/edi
 /**
  * Internal dependencies
  */
+import { LAYOUT_POST_TYPES } from '../../layout-post-types';
 import { store } from '../../store';
 import { RelationshipManager } from '../RelationshipManager';
 
 export function RelationshipsPanel() {
 	const { postId, relationships } = useSelect((select) => {
 		const postId = select(editorStore).getCurrentPostId();
-		const relationships = select(store).getRelationships(postId);
+		const postType = select(editorStore).getCurrentPostType();
+		const hasRelationships = postId && !LAYOUT_POST_TYPES.includes(postType);
+		const relationships = hasRelationships ? select(store).getRelationships(postId) : null;
 
 		return {
 			postId,
