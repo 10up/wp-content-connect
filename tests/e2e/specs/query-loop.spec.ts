@@ -176,7 +176,8 @@ test.describe('Query Loop relationship support', () => {
 		]);
 
 		try {
-			const titles = page.locator('.wp-block-query .wp-block-post-title');
+			// The theme can add its own Query Loops outside of the post content.
+			const titles = page.locator('.entry-content .wp-block-query .wp-block-post-title');
 
 			// These URLs work with every permalink structure and without rewrite rules.
 			await page.goto(`/?university=${firstPost.slug}`);
