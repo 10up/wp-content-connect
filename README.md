@@ -2,7 +2,7 @@
 
 > WordPress library that enables direct relationships for posts to posts and posts to users.
 
-[![Support Level](https://img.shields.io/badge/support-stable-blue.svg)](#support-level) ![WordPress tested up to version](https://img.shields.io/badge/WordPress-v7.1%20tested-success.svg) [![CodeQL](https://github.com/10up/wp-content-connect/actions/workflows/github-code-scanning/codeql/badge.svg)](https://github.com/10up/wp-content-connect/actions/workflows/github-code-scanning/codeql) [![GPL-3.0-or-later License](https://img.shields.io/github/license/10up/wp-content-connect.svg)](https://github.com/10up/wp-content-connect/blob/master/LICENSE.md)
+[![Support Level](https://img.shields.io/badge/support-stable-blue.svg)](#support-level) ![WordPress tested up to version](https://img.shields.io/badge/WordPress-v7.2%20tested-success.svg) [![CodeQL](https://github.com/10up/wp-content-connect/actions/workflows/github-code-scanning/codeql/badge.svg)](https://github.com/10up/wp-content-connect/actions/workflows/github-code-scanning/codeql) [![GPL-3.0-or-later License](https://img.shields.io/github/license/10up/wp-content-connect.svg)](https://github.com/10up/wp-content-connect/blob/master/LICENSE.md)
 
 ## Requirements
 
@@ -255,6 +255,30 @@ while this will not work (orderby will be ignored):
 'orderby' => 'relationship',
 ```
 
+## Query Loop Block
+
+Content Connect adds a **Related** panel to the Query Loop (`core/query`) block. Turn on **Only show related entities** to limit the loop to posts related to the post being viewed, or pick a fixed source post. When more than one relationship applies to the queried post type, pick one. Sortable relationships keep their relationship order by default.
+
+The panel is available when editing a post whose post type has relationships, and in the site editor, templates and patterns. In templates and patterns the source is only known on the front end, so the preview lists all posts of the selected type, and the first relationship between the two post types applies.
+
+The **Related Content** block variation inserts a Query Loop with this filtering already turned on. Use it to display related content rather than a hand-picked list of posts. The loop updates when relationships change, and a hand-picked list does not.
+
+The block renders from its `query` attribute:
+
+- `relatedToCurrentPost`: use the post being viewed as the source. The loop is empty when that post has no relationship with the queried post type.
+- `relationshipQuery`: the relationship `name` and the source, `related_to_post`. With `relatedToCurrentPost`, only the name is used, and it is optional.
+- `orderByRelationship`: use the relationship order. With `relatedToCurrentPost`, it defaults to on for sortable relationships.
+
+`showRelated`, `sourcePost`, `relationshipKey` and `orderByRelationship` on the block itself only hold the panel state. This is all a block needs when it is written outside the editor:
+
+```html
+<!-- wp:query {"query":{"perPage":3,"postType":"course","inherit":false,"relatedToCurrentPost":true},"showRelated":true} -->
+<div class="wp-block-query"><!-- wp:post-template -->
+<!-- wp:post-title {"isLink":true} /-->
+<!-- /wp:post-template --></div>
+<!-- /wp:query -->
+```
+
 ## Manually Managing Relationships
 
 If you choose to not use the built in UIs for relationships, you'll need to manually update relationships. **DO NOT** try and work directly with the database tables. Instead, work with the following API methods. The underlying implementations may need to change from time to time, but the following methods should continue to function if the underlying implementations need to change.
@@ -497,7 +521,25 @@ Content Connect registers a set of `content-connect/v2` REST endpoints used by t
 - `PUT /content-connect/v2/post/<id>/related` — Add a single related item (`related_id`).
 - `DELETE /content-connect/v2/post/<id>/related` — Remove a single related item (`related_id`).
 
-Post REST responses for post types that support REST also gain `content-connect:relationships` and `content-connect:related` HAL links.
+Post REST responses for post types that support REST also gain `content-connect:relationships` and `content-connect:related` HAL links. The links are added only for users who can edit the post. Use the `tenup_content_connect_add_rest_links` filter to change that:
+
+```php
+// Never expose the links, not even to editors.
+add_filter( 'tenup_content_connect_add_rest_links', '__return_false' );
+```
+
+The Query Loop integration adds `relationshipQuery` and `orderByRelationship` params to the core `wp/v2` post endpoints. They apply only for users who can edit posts of the queried type; for anyone else they are ignored. The Query Loop block's front-end rendering does not use REST and is not affected. Use the `tenup_content_connect_rest_relationship_query_allowed` filter to allow other users, for example on a headless front end:
+
+```php
+add_filter(
+	'tenup_content_connect_rest_relationship_query_allowed',
+	function ( $allowed, $request, $args ) {
+		return $allowed || 'product' === $args['post_type'];
+	},
+	10,
+	3
+);
+```
 
 > The legacy `POST /content-connect/v1/search` endpoint is **deprecated** as of 2.0.0. Use the v2 endpoints above.
 

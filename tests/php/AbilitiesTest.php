@@ -23,7 +23,6 @@ class AbilitiesTest extends ContentConnectTestCase {
 		'content-connect/get-relationships',
 		'content-connect/get-post-relationships',
 		'content-connect/get-related-items',
-		'content-connect/get-related-query-block',
 	);
 
 	/**
@@ -55,6 +54,7 @@ class AbilitiesTest extends ContentConnectTestCase {
 
 			$meta = $ability->get_meta();
 
+			$this->assertTrue( $meta['public'] );
 			$this->assertTrue( $meta['show_in_rest'] );
 			$this->assertTrue( $meta['mcp']['public'] );
 			$this->assertTrue( $meta['annotations']['readonly'] );
@@ -94,24 +94,117 @@ class AbilitiesTest extends ContentConnectTestCase {
 	public function test_get_relationships_without_input() {
 		$registry = get_registry();
 		$registry->define_post_to_post( 'post', 'car', 'ability-no-input' );
+		$rel_key = $registry->get_relationship_key( 'post', 'car', 'ability-no-input' );
 
 		$result = wp_get_ability( 'content-connect/get-relationships' )->execute();
 
 		$this->assertIsArray( $result );
-		$this->assertNotEmpty( $result );
+		$this->assertContains( $rel_key, wp_list_pluck( $result, 'rel_key' ) );
 	}
 
 	/**
-	 * Tests that get-relationships is denied to logged-out users.
+	 * Tests that get-relationships requires the edit_posts capability.
 	 *
+	 * @dataProvider data_edit_posts_roles
+	 *
+	 * @param  string $role    User role, or an empty string for a logged-out user.
+	 * @param  bool   $allowed Whether the role can run the ability.
 	 * @return void
 	 */
-	public function test_get_relationships_requires_edit_posts() {
-		wp_set_current_user( 0 );
+	public function test_get_relationships_requires_edit_posts( $role, $allowed ) {
+		$this->set_current_role( $role );
 
 		$result = wp_get_ability( 'content-connect/get-relationships' )->execute();
 
-		$this->assertWPError( $result );
+		if ( $allowed ) {
+			$this->assertIsArray( $result );
+		} else {
+			$this->assert_denied( $result );
+		}
+	}
+
+	/**
+	 * Roles and whether they have the edit_posts capability.
+	 *
+	 * @return array[]
+	 */
+	public function data_edit_posts_roles() {
+		return array(
+			'logged out'  => array( '', false ),
+			'subscriber'  => array( 'subscriber', false ),
+			'contributor' => array( 'contributor', true ),
+			'editor'      => array( 'editor', true ),
+		);
+	}
+
+	/**
+	 * Tests that get-relationships lists post-to-user definitions.
+	 *
+	 * @return void
+	 */
+	public function test_get_relationships_lists_post_to_user_definitions() {
+		$registry = get_registry();
+		$registry->define_post_to_user( 'post', 'ability-p2u-definition' );
+		$rel_key = $registry->get_relationship_key( 'post', 'user', 'ability-p2u-definition' );
+
+		$result = wp_get_ability( 'content-connect/get-relationships' )->execute(
+			array(
+				'rel_type'     => 'post-to-user',
+				'filter_by'    => 'key',
+				'filter_value' => $rel_key,
+			)
+		);
+
+		$this->assertSame( array( $rel_key ), wp_list_pluck( $result, 'rel_key' ) );
+		$this->assertSame( 'user', $result[0]['object_type'] );
+	}
+
+	/**
+	 * Tests that a relationship without a maximum passes output validation.
+	 *
+	 * @return void
+	 */
+	public function test_get_relationships_accepts_null_max_items() {
+		$registry = get_registry();
+		$registry->define_post_to_post( 'post', 'car', 'ability-no-max', array( 'from' => array( 'max_items' => null ) ) );
+
+		$result = wp_get_ability( 'content-connect/get-relationships' )->execute(
+			array(
+				'filter_by'    => 'key',
+				'filter_value' => $registry->get_relationship_key( 'post', 'car', 'ability-no-max' ),
+			)
+		);
+
+		$this->assertIsArray( $result );
+		$this->assertNull( $result[0]['from']['max_items'] );
+	}
+
+	/**
+	 * Tests that the REST run endpoint accepts query string input.
+	 *
+	 * @return void
+	 */
+	public function test_rest_run_endpoint_accepts_query_input() {
+		$registry = get_registry();
+		$registry->define_post_to_post( 'post', 'post', 'ability-rest' );
+		$rel_key = $registry->get_relationship_key( 'post', 'post', 'ability-rest' );
+		$registry->get_post_to_post_relationship_by_key( $rel_key )->add_relationship( 1, 2 );
+
+		$request = new \WP_REST_Request( 'GET', '/wp-abilities/v1/abilities/content-connect/get-related-items/run' );
+		$request->set_query_params(
+			array(
+				'input' => array(
+					'post_id'  => '1',
+					'rel_key'  => $rel_key,
+					'per_page' => '5',
+				),
+			)
+		);
+
+		$response = rest_do_request( $request );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( array( 2 ), wp_list_pluck( $response->get_data()['items'], 'id' ) );
 	}
 
 	/**
@@ -136,16 +229,63 @@ class AbilitiesTest extends ContentConnectTestCase {
 	}
 
 	/**
-	 * Tests that get-post-relationships is denied to users who cannot edit the post.
+	 * Tests that the post abilities require permission to edit the post.
 	 *
+	 * @dataProvider data_edit_post_roles
+	 *
+	 * @param  string $role       User role, or an empty string for a logged-out user.
+	 * @param  bool   $own_post   Whether the user is the author of the post.
+	 * @param  bool   $is_allowed Whether the user can run the abilities.
 	 * @return void
 	 */
-	public function test_get_post_relationships_requires_edit_post() {
-		wp_set_current_user( $this->factory()->user->create( array( 'role' => 'subscriber' ) ) );
+	public function test_post_abilities_require_edit_post( $role, $own_post, $is_allowed ) {
+		$registry = get_registry();
+		$name     = 'ability-perm-' . md5( $role . (int) $own_post );
+		$registry->define_post_to_post( 'post', 'post', $name );
 
-		$result = wp_get_ability( 'content-connect/get-post-relationships' )->execute( array( 'post_id' => 1 ) );
+		$author_id = $this->factory()->user->create( array( 'role' => 'administrator' ) );
+		$user_id   = $this->set_current_role( $role );
+		$post_id   = $this->factory()->post->create(
+			array(
+				'post_status' => 'draft',
+				'post_author' => $own_post ? $user_id : $author_id,
+			)
+		);
 
-		$this->assertWPError( $result );
+		$results = array(
+			wp_get_ability( 'content-connect/get-post-relationships' )->execute( array( 'post_id' => $post_id ) ),
+			wp_get_ability( 'content-connect/get-related-items' )->execute(
+				array(
+					'post_id' => $post_id,
+					'rel_key' => $registry->get_relationship_key( 'post', 'post', $name ),
+				)
+			),
+		);
+
+		foreach ( $results as $result ) {
+			if ( $is_allowed ) {
+				$this->assertIsArray( $result );
+			} else {
+				$this->assert_denied( $result );
+			}
+		}
+	}
+
+	/**
+	 * Roles, whether they own the post, and whether they can edit it.
+	 *
+	 * @return array[]
+	 */
+	public function data_edit_post_roles() {
+		return array(
+			'logged out'                      => array( '', false, false ),
+			'subscriber'                      => array( 'subscriber', false, false ),
+			'contributor, post of other user' => array( 'contributor', false, false ),
+			'contributor, own post'           => array( 'contributor', true, true ),
+			'author, post of other user'      => array( 'author', false, false ),
+			'author, own post'                => array( 'author', true, true ),
+			'editor, post of other user'      => array( 'editor', false, true ),
+		);
 	}
 
 	/**
@@ -174,6 +314,20 @@ class AbilitiesTest extends ContentConnectTestCase {
 		$this->assertCount( 1, $result['items'] );
 		$this->assertSame( 2, $result['total'] );
 		$this->assertSame( 2, $result['total_pages'] );
+
+		$second_page = wp_get_ability( 'content-connect/get-related-items' )->execute(
+			array(
+				'post_id'  => 1,
+				'rel_key'  => $rel_key,
+				'per_page' => 1,
+				'page'     => 2,
+			)
+		);
+
+		$ids = array_merge( wp_list_pluck( $result['items'], 'id' ), wp_list_pluck( $second_page['items'], 'id' ) );
+
+		$this->assertEqualsCanonicalizing( array( 2, 3 ), $ids );
+		$this->assertSame( 2, $second_page['total'] );
 	}
 
 	/**
@@ -228,6 +382,38 @@ class AbilitiesTest extends ContentConnectTestCase {
 			),
 			$relationships[ $rel_key ]['related']
 		);
+	}
+
+	/**
+	 * Tests that the embed context lists published posts only, and leaves the REST route unchanged.
+	 *
+	 * @return void
+	 */
+	public function test_get_post_relationships_embed_lists_published_posts_only() {
+		$registry = get_registry();
+		$registry->define_post_to_post( 'post', 'post', 'ability-embed-published' );
+		$rel_key = $registry->get_relationship_key( 'post', 'post', 'ability-embed-published' );
+
+		$private_id   = $this->factory()->post->create( array( 'post_status' => 'private' ) );
+		$relationship = $registry->get_post_to_post_relationship_by_key( $rel_key );
+		$relationship->add_relationship( 1, 2 );
+		$relationship->add_relationship( 1, $private_id );
+
+		$result = wp_get_ability( 'content-connect/get-post-relationships' )->execute(
+			array(
+				'post_id' => 1,
+				'context' => 'embed',
+			)
+		);
+		$result = array_column( $result, null, 'rel_key' );
+
+		$this->assertSame( array( 2 ), wp_list_pluck( $result[ $rel_key ]['related'], 'id' ) );
+
+		$request = new \WP_REST_Request( 'GET', '/content-connect/v2/post/1/relationships' );
+		$request->set_param( 'context', 'embed' );
+		$data = array_column( rest_do_request( $request )->get_data(), null, 'rel_key' );
+
+		$this->assertEqualsCanonicalizing( array( 2, $private_id ), wp_list_pluck( $data[ $rel_key ]['related'], 'id' ) );
 	}
 
 	/**
@@ -378,108 +564,27 @@ class AbilitiesTest extends ContentConnectTestCase {
 	}
 
 	/**
-	 * Tests that get-related-query-block returns Query Loop markup that renders the related posts.
+	 * Sets the current user to a new user with the given role.
 	 *
-	 * @return void
+	 * @param  string $role User role, or an empty string for a logged-out user.
+	 * @return int The user ID.
 	 */
-	public function test_get_related_query_block_renders_related_posts() {
-		$registry = get_registry();
-		$registry->define_post_to_post( 'post', 'post', 'ability-query-block' );
-		$rel_key = $registry->get_relationship_key( 'post', 'post', 'ability-query-block' );
+	private function set_current_role( $role ) {
+		$user_id = $role ? $this->factory()->user->create( array( 'role' => $role ) ) : 0;
 
-		$source    = $this->factory()->post->create( array( 'post_title' => 'Query Block Source' ) );
-		$related   = $this->factory()->post->create( array( 'post_title' => 'Query Block Related' ) );
-		$unrelated = $this->factory()->post->create( array( 'post_title' => 'Query Block Unrelated' ) );
+		wp_set_current_user( $user_id );
 
-		$registry->get_post_to_post_relationship_by_key( $rel_key )->add_relationship( $source, $related );
-
-		$result = wp_get_ability( 'content-connect/get-related-query-block' )->execute(
-			array(
-				'post_id' => $source,
-				'rel_key' => $rel_key,
-			)
-		);
-
-		$this->assertIsArray( $result );
-		$this->assertTrue( $result['attributes']['showRelated'] );
-		$this->assertSame( $rel_key, $result['attributes']['relationshipKey'] );
-		$this->assertSame( 'post', $result['attributes']['query']['postType'] );
-		$this->assertSame( 3, $result['attributes']['query']['perPage'] );
-		$this->assertSame(
-			array(
-				array(
-					'name'            => 'ability-query-block',
-					'related_to_post' => $source,
-				),
-			),
-			$result['attributes']['query']['relationshipQuery']
-		);
-
-		$blocks = parse_blocks( $result['markup'] );
-
-		$this->assertSame( 'core/query', $blocks[0]['blockName'] );
-		$this->assertSame( $result['attributes'], $blocks[0]['attrs'] );
-
-		$html = do_blocks( $result['markup'] );
-
-		$this->assertStringContainsString( 'Query Block Related', $html );
-		$this->assertStringNotContainsString( 'Query Block Unrelated', $html );
+		return $user_id;
 	}
 
 	/**
-	 * Tests that get-related-query-block rejects a relationship that does not apply to the post.
+	 * Asserts that the permission callback of an ability denied the request.
 	 *
+	 * @param  mixed $result Ability result.
 	 * @return void
 	 */
-	public function test_get_related_query_block_unknown_relationship() {
-		$result = wp_get_ability( 'content-connect/get-related-query-block' )->execute(
-			array(
-				'post_id' => 1,
-				'rel_key' => 'does-not-exist',
-			)
-		);
-
+	private function assert_denied( $result ) {
 		$this->assertWPError( $result );
-		$this->assertSame( 'rest_relationship_not_found', $result->get_error_code() );
-	}
-
-	/**
-	 * Tests that get-related-query-block rejects a post type the relationship does not relate to.
-	 *
-	 * @return void
-	 */
-	public function test_get_related_query_block_rejects_unrelated_post_type() {
-		$registry = get_registry();
-		$registry->define_post_to_post( 'post', 'car', 'ability-query-block-type' );
-		$rel_key = $registry->get_relationship_key( 'post', 'car', 'ability-query-block-type' );
-
-		$result = wp_get_ability( 'content-connect/get-related-query-block' )->execute(
-			array(
-				'post_id'   => 1,
-				'rel_key'   => $rel_key,
-				'post_type' => 'page',
-			)
-		);
-
-		$this->assertWPError( $result );
-		$this->assertSame( 'rest_invalid_param', $result->get_error_code() );
-	}
-
-	/**
-	 * Tests that get-related-query-block is denied to users who cannot edit the post.
-	 *
-	 * @return void
-	 */
-	public function test_get_related_query_block_requires_edit_post() {
-		wp_set_current_user( 0 );
-
-		$result = wp_get_ability( 'content-connect/get-related-query-block' )->execute(
-			array(
-				'post_id' => 1,
-				'rel_key' => 'any',
-			)
-		);
-
-		$this->assertWPError( $result );
+		$this->assertSame( 'ability_invalid_permissions', $result->get_error_code() );
 	}
 }
