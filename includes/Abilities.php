@@ -58,7 +58,7 @@ class Abilities {
 			self::CATEGORY,
 			array(
 				'label'       => __( 'Content Connect', 'wp-content-connect' ),
-				'description' => __( 'Post-to-post and post-to-user relationships. These abilities read relationship data. To display related posts, use a Query Loop (core/query) block with showRelated set to true. In its query attribute, set postType to the related post type, inherit to false, and relatedToCurrentPost to true to list the posts related to the post being viewed. When more than one relationship links the two post types, also set relationshipQuery to [{"name": rel_name}] in query, and relationshipKey to the rel_key on the block. For a fixed source post, leave out relatedToCurrentPost, set relationshipQuery to [{"name": rel_name, "related_to_post": post ID}] in query, and set sourcePost to [{"id": post ID, "type": post type}] on the block. The list updates when the relationships change. Query Loop filtering supports post-to-post relationships only.', 'wp-content-connect' ),
+				'description' => __( 'Post-to-post and post-to-user relationships. These abilities read relationship data. See content-connect/get-post-relationships for how to display related posts with a Query Loop (core/query) block.', 'wp-content-connect' ),
 			)
 		);
 	}
@@ -101,7 +101,7 @@ class Abilities {
 			'content-connect/get-post-relationships',
 			array(
 				'label'               => __( 'Get Post Relationships', 'wp-content-connect' ),
-				'description'         => __( 'Lists the relationships that apply to a post, optionally including the related posts and users for each one. The "embed" context includes published posts only, up to 100 items per relationship by default; use content-connect/get-related-items for totals and pagination. Read-only; see the category description for displaying related posts.', 'wp-content-connect' ),
+				'description'         => __( 'Lists the relationships that apply to a post, optionally including the related posts and users for each one. The "embed" context includes published posts only, up to 100 items per relationship by default; use content-connect/get-related-items for totals and pagination. Read-only. To display related posts, use a Query Loop (core/query) block with showRelated set to true. In its query attribute, set postType to the related post type, inherit to false, and relatedToCurrentPost to true to list the posts related to the post being viewed. When more than one relationship links the two post types, also set relationshipQuery to [{"name": rel_name}] in query, and relationshipKey to the rel_key on the block. For a fixed source post, leave out relatedToCurrentPost, set relationshipQuery to [{"name": rel_name, "related_to_post": post ID}] in query, and set sourcePost to [{"id": post ID, "type": post type}] on the block. The list updates when the relationships change. Query Loop filtering supports post-to-post relationships only.', 'wp-content-connect' ),
 				'category'            => self::CATEGORY,
 				'input_schema'        => self::get_input_schema( self::get_post_input_args( ( new PostRelationshipsRoute() )->get_collection_params() ) ),
 				'output_schema'       => array(
@@ -124,7 +124,7 @@ class Abilities {
 			'content-connect/get-related-items',
 			array(
 				'label'               => __( 'Get Related Items', 'wp-content-connect' ),
-				'description'         => __( 'Lists the published posts or the users related to a post through one relationship, with pagination and ordering. Use it to inspect a relationship. To display related posts on the site, prefer a Query Loop (core/query) block filtered by the relationship over copying these IDs into content, since a copied list goes stale when the relationship changes.', 'wp-content-connect' ),
+				'description'         => __( 'Lists the published posts or the users related to a post through one relationship, with pagination and ordering. Use it to inspect a relationship. To display related posts on the site, prefer a Query Loop (core/query) block filtered by the relationship over copying these IDs into content, since a copied list goes stale when the relationship changes. See content-connect/get-post-relationships for the block attributes.', 'wp-content-connect' ),
 				'category'            => self::CATEGORY,
 				'input_schema'        => self::get_input_schema( self::get_post_input_args( $related_args ) ),
 				'output_schema'       => array(
